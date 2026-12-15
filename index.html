@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Flashcard Arena</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' wss://0.peerjs.com https://0.peerjs.com wss://broker.emqx.io:8084 wss://broker.hivemq.com:8884 wss://test.mosquitto.org:8081 ws://localhost:8883; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://upload.wikimedia.org; connect-src 'self' https://en.wikipedia.org wss://0.peerjs.com https://0.peerjs.com wss://broker.emqx.io:8084 wss://broker.hivemq.com:8884 wss://test.mosquitto.org:8081 ws://localhost:8883; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="theme-color" content="#0f766e">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -47,6 +47,23 @@ h2{font-size:13px;font-weight:600;color:var(--muted);margin:20px 2px 6px}
 .mode small{font-weight:400;color:var(--muted);font-size:13px}
 .net-status{font-size:13px;font-weight:600;color:var(--ok);margin-top:6px}
 .net-status[data-st="offline"]{color:var(--bad)} .net-status[data-st="connecting"]{color:var(--muted)}
+.lm-reveal img{display:block;width:100%;max-height:52vh;object-fit:cover;border-radius:12px;background:var(--soft)}
+.decklist{display:flex;flex-direction:column;gap:2px;max-height:280px;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:4px 10px}
+.deckpick{display:flex;align-items:center;gap:10px;padding:9px 0;margin:0;color:var(--ink);font-size:15px;border-bottom:1px solid var(--line);cursor:pointer}
+.deckpick:last-child{border-bottom:0}
+.deckpick input{width:20px;height:20px;accent-color:var(--gold);flex:none}
+.deckpick .name{flex:1}
+.co-scene{display:block;width:100%;height:auto;border-radius:16px;margin-bottom:12px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.1)}
+.co-timer{font-size:20px;font-weight:700}
+.co-timer.low{color:var(--bad)}
+.co-drop{animation:codrop .45s ease-out}
+@keyframes codrop{from{transform:translateY(-30px);opacity:0}to{transform:none;opacity:1}}
+.co-pop{animation:copop 1.2s ease-out forwards}
+@keyframes copop{0%{opacity:0;transform:translateY(6px)}15%{opacity:1;transform:none}75%{opacity:1}100%{opacity:0}}
+.co-hit{animation:cohit .45s;transform-origin:180px 120px}
+@keyframes cohit{0%,100%{transform:none}20%{transform:translateX(-6px) rotate(-2deg);filter:brightness(1.8)}50%{transform:translateX(5px) rotate(2deg)}75%{transform:translateX(-3px)}}
+.co-attack{animation:coatk .5s;transform-origin:180px 180px}
+@keyframes coatk{0%,100%{transform:none}40%{transform:scale(1.12) translateY(8px)}}
 .deck{display:flex;align-items:center;gap:10px;cursor:pointer;background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;box-shadow:none;padding:14px 2px;margin:0}
 .deck:hover{background:var(--soft)}
 .deck .name{flex:1;font-weight:500}
@@ -246,7 +263,7 @@ function screen(title, onBack, ...body){
 /* ---------- decks & progress ---------- */
 // Built-in decks carry a version. When it goes up, the old built-in decks are swapped for the new ones; imported decks are kept.
 const BUILTIN_VERSION = 3;
-const APP_VERSION = '5 (connection backup)';
+const APP_VERSION = '7 (builders)';
 const OLD_BUILTIN_NAMES = ['Greek: Alphabet','Greek: εἰμί','Greek: Secondary Endings (Aorist)','Greek: Square of Stops','Greek: Noun & Article Endings','Greek: Personal Pronouns'];
 const makeBuiltins = () => BUILTIN_DECKS.map(d => ({id:uid(), name:d.name, builtin:true, cards:d.cards.map(c=>({t:c[0], d:c[1]}))}));
 let decks = store.get('fa_decks', null);
@@ -279,10 +296,12 @@ function parseImport(text){
 }
 function prompts(deck, dir){
   // returns [{id, q, a}] in the chosen direction
-  return deck.cards.map((c,i)=> dir==='dt' ? {id:i, q:c.d, a:c.t} : {id:i, q:c.t, a:c.d});
+  return deck.cards.map((c,i)=> dir==='dt' ? {id:i, q:c.d, a:c.t, deck:deck.id} : {id:i, q:c.t, a:c.d, deck:deck.id});
 }
 function makeOptions(items, item, n=4){
-  const pool = [...new Set(items.map(x=>x.a).filter(a=>a!==item.a))];
+  // wrong choices come from the same deck when it has enough cards, so they look like the right kind of answer
+  let pool = [...new Set(items.filter(x=>x.deck===item.deck).map(x=>x.a).filter(a=>a!==item.a))];
+  if (pool.length < n-1) pool = [...new Set(items.map(x=>x.a).filter(a=>a!==item.a))];
   return shuffle([item.a, ...shuffle(pool).slice(0, n-1)]);
 }
 
@@ -333,8 +352,8 @@ function home(){
     h('div',{class:'name'}, txt(d.name)), h('span',{class:'pill'}, d.cards.length+' cards'), h('span',{class:'muted'},'›')));
   screen('Flashcard Arena', null,
     h('div',{class:'grid2'},
-      h('button',{class:'btn primary mode',onclick:hostSetup},'Host a game',h('small',{style:'color:#fff;opacity:.9'},'Play live with friends')),
-      h('button',{class:'btn outline mode',onclick:joinView},'Join with a code',h('small',null,'Enter a 4-letter code'))),
+      h('button',{class:'btn primary mode',onclick:hostSetup},'Create a room',h('small',{style:'color:#fff;opacity:.9'},'Play games with friends')),
+      h('button',{class:'btn outline mode',onclick:joinView},'Join a room',h('small',null,'Enter a 4-letter code'))),
     h('h2',null,'Your decks'),
     h('div',{style:'border-top:1px solid var(--line);margin-bottom:14px'}, ...deckList),
     h('div',{class:'row'},
@@ -704,7 +723,7 @@ class Net {
     if (!ok[0] && !ok[1]){ this.closeRelays(); throw new Error('Could not reach the game connection service. This network may block it; try switching to mobile data.'); }
     this.refreshStatus();
     this.leaveCheck = setInterval(()=>{ const now = Date.now();
-      for (const id in this.conns){ const c = this.conns[id]; if (c.relay && now - c.seen > 20000){ delete this.conns[id]; this.cb.onLeave(id); } } }, 5000);
+      for (const id in this.conns){ const c = this.conns[id]; if (c.relay && now - c.seen > 45000){ delete this.conns[id]; this.cb.onLeave(id); } } }, 5000);
     // Phones pause pages that are in the background. When the page comes back, reconnect so new players can still find the game.
     this.onVis = () => { if (document.visibilityState==='visible') this.checkHost(); };
     document.addEventListener('visibilitychange', this.onVis);
@@ -802,14 +821,14 @@ class Net {
     }
     this.rc = await roomCrypto(code);
     let direct = null;
+    if (cb.onTry) cb.onTry(1);
+    const r = await this.joinRelay(cb);
+    if (r === true) return;
     if (!NO_P2P){
-      if (cb.onTry) cb.onTry(1);
+      if (cb.onTry) cb.onTry(2);
       try{ await loadPeerJS(); await this.joinOnce(code, cb); return; }
       catch(e){ direct = e; try{ this.peer && this.peer.destroy(); }catch(x){} this.peer = null; this.conn = null; }
     }
-    if (cb.onTry) cb.onTry(2);
-    const r = await this.joinRelay(cb);
-    if (r === true) return;
     if (r === 'nogame' || (direct && /No game found/.test(direct.message))) throw new Error('No game found with code '+code+'. Check the code, and make sure the host still has the game open on their screen.');
     throw new Error('Could not connect. This network may be blocking games; try switching one device to mobile data.');
   }
@@ -830,7 +849,8 @@ class Net {
             const m = await this.rc.open(payload);
             if (m && m.alive && !alive){ alive = true; client.publish(T+'/h', await this.rc.seal({from:me, kind:'join'}));
               t2 = setTimeout(()=>finish(false), 7000); }
-            else if (!m && this.relay===client){ cb.onClose(); }
+            else if (!m && this.relay===client){ this.away = true; cb.onHostAway && cb.onHostAway(); }
+            else if (m && m.alive && this.relay===client && this.away){ this.away = false; this.rejoin(); cb.onHostBack && cb.onHostBack(); }
             return;
           }
           if (topic!==T+'/c/'+me) return;
@@ -842,7 +862,7 @@ class Net {
       });
       if (ok === true){
         this.relay = client; client.q = Promise.resolve();
-        client.on('connect', ()=>{ client.subscribe([T+'/c/'+me, T+'/alive']); });
+        client.on('connect', ()=>{ client.subscribe([T+'/c/'+me, T+'/alive']); this.rejoin(); cb.onHostBack && cb.onHostBack(); });
         this.ping = setInterval(()=>this.relaySend({from:me, kind:'ping'}), 5000);
         return true;
       }
@@ -851,6 +871,7 @@ class Net {
     }
     return sawNoGame ? 'nogame' : sawServer ? false : 'noserver';
   }
+  rejoin(){ if (this.relay) this.relaySend({from:this.id, kind:'join'}); }
   relaySend(obj){ const c = this.relay; if (!c) return; c.q = c.q.then(async()=>c.publish(this.rc.topic+'/h', await this.rc.seal(obj))).catch(()=>{}); }
   joinOnce(code, cb){
     return new Promise((res, rej)=>{
@@ -938,7 +959,9 @@ let MP = null; // current session {net, isHost, myId, G (host only), view (last 
 
 function leaveGame(){
   if (MP){
-    const m = MP; MP = null; clearInterval(m.tick); if (m.blast) m.blast.stop();
+    const m = MP; MP = null; clearInterval(m.tick); clearInterval(m.hb); clearInterval(m.watch); clearTimeout(m.awayT); clearInterval(m.coTick);
+    if (m.onVis) document.removeEventListener('visibilitychange', m.onVis); if (m.blast) m.blast.stop();
+    if (m.G){ clearTimeout(m.G.timer); clearInterval(m.G.coTimer); }
     if (m.isHost){ clearTimeout(m.G.timer); for (const id of m.G.order) if (id!=='host') m.net.sendTo(id, {type:'ended'}); setTimeout(()=>m.net.close(), 400); }
     else m.net.close();
   }
@@ -951,45 +974,51 @@ function nameField(){
 }
 function hostSetup(){
   const name = nameField();
-  const deckSel = h('select',null, ...decks.map(d=>h('option',{value:d.id},d.name)));
-  const gameSel = h('select',null, h('option',{value:'blast'},'Blast: hit the right asteroids (90 seconds)'), h('option',{value:'race'},'Race: fastest correct answer wins'), h('option',{value:'duel'},'Match Duel: claim pairs on a shared board'),
-    h('option',{value:'gp'},'Grand Prix: race cars, fast right answers pull ahead'), h('option',{value:'tug'},'Tug of War: teams pull the rope with right answers'), h('option',{value:'memory'},'Memory Flip: take turns finding pairs'),
-    h('option',{value:'ttt'},'Tic-Tac-Toe Quiz: answer right to claim a square (2 players)'), h('option',{value:'steal'},'Steal: like Race, but right answers steal from the leader'));
-  const dirSel = h('select',null, h('option',{value:'td'},'Show term, answer with definition'), h('option',{value:'dt'},'Show definition, answer with term'));
-  const lenSel = h('select',null, h('option',{value:'10'},'10 questions / pairs'), h('option',{value:'15'},'15'), h('option',{value:'20'},'20'), h('option',{value:'6'},'6'));
   const err = h('p',{class:'feedback no'});
-  screen('Host a game', home, h('div',{class:'card'},
-    h('label',null,'Your name'), name, h('label',null,'Deck'), deckSel, h('label',null,'Game'), gameSel, h('label',null,'Direction'), dirSel, h('label',null,'Length'), lenSel, err,
+  screen('Create a room', home, h('div',{class:'card'},
+    h('p',{class:'muted',style:'margin-top:0'},'A room stays open while you play game after game together. Anyone in the room can pick the next game.'),
+    h('label',null,'Your name'), name, err,
     h('button',{class:'btn gold',style:'width:100%;margin-top:6px',onclick:async e=>{
       if (!decks.length) return toast('Import a deck first');
       settings.name = name.value.trim()||'Host'; saveSettings();
-      const btn = e.currentTarget; btn.disabled = true; err.textContent='Opening the game…'; err.className='feedback';
-      try{ await startHost({deckId:deckSel.value, game:gameSel.value, dir:dirSel.value, len:+lenSel.value}); }
+      const btn = e.currentTarget; btn.disabled = true; err.textContent='Opening the room…'; err.className='feedback';
+      try{ await startHost(); }
       catch(ex){ btn.disabled=false; err.textContent=ex.message||String(ex); err.className='feedback no'; }
-    }},'Open game')));
+    }},'Open room')));
 }
 
 async function startHost(opts){
-  const net = new Net(); let code;
+  let net = new Net(); let code;
   for (let tries=0; tries<5; tries++){
     code = Array.from({length:4},()=> 'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floor(Math.random()*24)]).join('');
     try{ await net.host(code, {onJoin, onLeave, onMsg}); break; }
-    catch(e){ if (!e.taken || tries===4) throw e; }
+    catch(e){
+      if (e.taken && tries<4) continue;
+      // No connection: open the room anyway so you can play alone.
+      try{ net.close(); }catch(x){}
+      net = {status:'solo', isHost:true, sendTo(){}, send(){}, close(){}};
+      toast('No connection right now. The room is open for playing alone.');
+      break;
+    }
   }
-  const d = deckById(opts.deckId);
-  const G = { code, game:opts.game, dir:opts.dir, len:opts.len, deckName:d.name, items:prompts(d, opts.dir), phase:'lobby',
+  const G = { code, game:null, dir:'td', len:10, deckName:'', items:[], phase:'room', chooser:null, tally:{}, teamWins:0, played:0, history:[],
     players:{ host:{name:settings.name, score:0, color:COLORS[0]} }, order:['host'] };
   MP = { net, isHost:true, myId:'host', G };
   function onJoin(id){ /* wait for hello with name */ }
-  function onLeave(id){ if (G.players[id]){ G.players[id].left = true;
+  function onLeave(id){ if (G.players[id]){ G.players[id].left = true; if (G.chooser===id) G.chooser = null;
+    if (G.phase==='co' && G.co && G.co.kind==='escape' && G.co.q && (G.co.q.reader===id || G.co.q.picker===id)) escNext(G);
     if (G.phase==='ttt' && G.ttt && (id===G.ttt.x || id===G.ttt.o)){ clearTimeout(G.timer); G.ttt.result = {left:true}; G.phase = 'final'; }
     broadcast(); } }
   function onMsg(id, m){ hostHandle(id, m); }
+  MP.hb = setInterval(()=>{ if (!MP || !MP.isHost) return; for (const id of G.order) if (id!=='host' && !G.players[id].left) MP.net.sendTo(id, {type:'hb'}); }, 8000);
   broadcast();
 }
 
 function publicState(G, forId){
-  const s = { code:G.code, game:G.game, deckName:G.deckName, phase:G.phase, players:G.players, order:G.order, you:forId };
+  const s = { code:G.code, game:G.game, deckName:G.deckName, phase:G.phase, players:G.players, order:G.order, you:forId,
+    chooser:G.chooser, tally:G.tally, teamWins:G.teamWins, played:G.played, history:G.history.slice(-5) };
+  if (G.phase==='room') s.deckList = decks.map(d=>({id:d.id, name:d.name, n:d.cards.length}));
+  if (G.co) coPublic(G, forId, s);
   if (G.phase==='question' || G.phase==='reveal'){
     s.q = { n:G.qn, total:G.qs.length, prompt:G.cur.q, options:G.cur.options, remaining:Math.max(0, G.qEnd-Date.now()), dur:G.qDur };
     s.answered = Object.keys(G.answers);
@@ -1032,6 +1061,7 @@ function hostHandle(id, m){
       if (G.phase!=='lobby'){ G.players[id] = {name:String(m.name||'Player').slice(0,16), score:0, color:COLORS[G.order.length%COLORS.length]}; G.order.push(id); }
       else { G.players[id] = {name:String(m.name||'Player').slice(0,16), score:0, color:COLORS[G.order.length%COLORS.length]}; G.order.push(id); }
     } else G.players[id].left = false;
+    if (G.phase==='co' && G.co && G.co.kind!=='escape' && G.tq && !G.tq[id]){ newTugQ(id); if (G.co.side && G.co.side[id]==null) G.co.side[id] = G.order.indexOf(id)%2; }
     if (G.phase==='gp' && G.gp && G.gp.dist[id]==null){ G.gp.dist[id] = 0; G.gp.spins[id] = 0; newTugQ(id); }
     if (G.phase==='tug' && G.team && G.team[id]==null){
       const act = G.order.filter(x=>!G.players[x].left && G.team[x]!=null);
@@ -1040,6 +1070,7 @@ function hostHandle(id, m){
     broadcast(); return;
   }
   if (!G.players[id]) return;
+  if (roomAction(id, m)) return;
   if (m.type==='answer' && G.phase==='question' && m.n===G.qn && !(id in G.answers)) {
     G.answers[id] = String(m.choice); G.answerTimes[id] = Date.now();
     const active = G.order.filter(p=>!G.players[p].left);
@@ -1116,6 +1147,8 @@ function startGame(){
   const G = MP.G;
   for (const id of G.order){ const p=G.players[id]; p.score = 0; p.lives = 3; p.out = false; }
   const active = G.order.filter(x=>!G.players[x].left);
+  G.co = null; G.recorded = false;
+  if (GAMES[G.game] && GAMES[G.game].team) return coStart(G, active);
   if (G.game==='tug'){
     G.team = {}; active.forEach((id,i)=>G.team[id]=i%2); G.rope = 0; G.ropeGoal = 5 + 2*(Math.ceil(active.length/2)-1);
     G.tq = {}; active.forEach(newTugQ); G.winnerTeam = null; G.phase = 'tug'; broadcast(); return;
@@ -1136,7 +1169,7 @@ function startGame(){
     G.phase = 'ttt'; broadcast(); return;
   }
   if (G.game==='blast'){
-    G.seed = Math.floor(Math.random()*1e9); G.gameNo = (G.gameNo||0) + 1; G.phase = 'blast'; G.blastOpts = blastOpts();
+    G.seed = Math.floor(Math.random()*1e9); G.gameNo = (G.gameNo||0) + 1; G.phase = 'blast'; G.blastOpts = G.cfgBlast || blastOpts();
     G.blastEnd = Date.now() + 90000; clearTimeout(G.timer); G.timer = setTimeout(endBlast, 90000 + 1500);
     broadcast(); return;
   }
@@ -1156,8 +1189,8 @@ function nextQuestion(){
   broadcast();
 }
 function newTugQ(id){
-  const G = MP.G; const it = G.items[Math.floor(Math.random()*G.items.length)]; const prev = G.tq[id];
-  G.tq[id] = {n:(prev?prev.n:0)+1, q:it.q, a:it.a, options:makeOptions(G.items, it), last: prev ? prev.last : null, t0: Date.now()};
+  const G = MP.G; const it = drawCard(G); const prev = G.tq[id];
+  G.tq[id] = {n:(prev?prev.n:0)+1, q:it.q, a:it.a, deck:it.deck, options:makeOptions(G.items, it), last: prev ? prev.last : null, t0: Date.now()};
 }
 function memTurn(G){ const act = G.order.filter(x=>!G.players[x].left); return act.length ? act[G.turnIdx % act.length] : null; }
 const LINES = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
@@ -1197,25 +1230,33 @@ function joinView(){
   const name = nameField();
   const code = h('input',{type:'text',maxlength:'4',placeholder:'ABCD',style:'text-transform:uppercase;letter-spacing:.3em;font-size:28px;text-align:center'});
   const err = h('p',{class:'feedback no'});
-  screen('Join a game', home, h('div',{class:'card'}, h('label',null,'Game code'), code, h('label',null,'Your name'), name, err,
+  screen('Join a room', home, h('div',{class:'card'}, h('label',null,'Room code'), code, h('label',null,'Your name'), name, err,
     h('button',{class:'btn primary',style:'width:100%;margin-top:6px',onclick:async e=>{
       const c = code.value.trim().toUpperCase(); if (c.length!==4) { err.textContent='Enter the 4-letter code.'; return; }
       settings.name = name.value.trim()||'Player'; saveSettings();
       const btn = e.currentTarget; btn.disabled = true; err.textContent='Connecting…'; err.className='feedback';
       const net = new Net();
       try{
-        await net.join(c, { onTry: n => { err.textContent = n===1 ? 'Connecting…' : 'Trying another way to connect…'; }, onMsg: m => clientMsg(m), onClose: ()=>{ if (MP){ toast('The host left the game'); leaveGame(); } } });
-        MP = { net, isHost:false, myId:net.id, view:null };
+        await net.join(c, { onTry: n => { err.textContent = n===1 ? 'Connecting…' : 'Trying another way to connect…'; }, onMsg: m => clientMsg(m),
+          onClose: ()=>{ if (MP){ toast('The room was closed'); leaveGame(); } },
+          onHostAway: ()=>{ if (!MP) return; toast('Lost the room’s connection. Waiting for it to come back…'); clearTimeout(MP.awayT); MP.awayT = setTimeout(()=>{ if (MP){ toast('The room was closed'); leaveGame(); } }, 180000); },
+          onHostBack: ()=>{ if (!MP) return; clearTimeout(MP.awayT); net.send({type:'hello', name:settings.name}); } });
+        MP = { net, isHost:false, myId:net.id, view:null, lastHost: Date.now() };
         net.send({type:'hello', name:settings.name});
+        // keep the room connection fresh (phones pause pages in the background)
+        MP.watch = setInterval(()=>{ if (!MP || MP.isHost) return; if (Date.now() - MP.lastHost > 20000){ MP.lastHost = Date.now(); net.rejoin(); net.send({type:'hello', name:settings.name}); } }, 5000);
+        MP.onVis = ()=>{ if (MP && !MP.isHost && document.visibilityState==='visible'){ net.rejoin(); net.send({type:'hello', name:settings.name}); } };
+        document.addEventListener('visibilitychange', MP.onVis);
       } catch(ex){ btn.disabled=false; err.textContent=ex.message||String(ex); err.className='feedback no'; }
     }},'Join')));
   const pre = new URLSearchParams(location.search).get('code'); if (pre) code.value = pre.toUpperCase();
 }
 function clientMsg(m){
   if (!MP) return;
+  MP.lastHost = Date.now();
   if (m.type==='state'){ MP.myId = m.state.you; renderGame(m.state); }
   if (m.type==='miss') duelMiss();
-  if (m.type==='ended'){ toast('The host ended the game'); leaveGame(); }
+  if (m.type==='ended'){ toast('The room was closed'); leaveGame(); }
 }
 
 /* ---- rendering the game (same for host and players) ---- */
@@ -1233,8 +1274,13 @@ function scoreboard(s, gained, showLives){
 function renderGame(s){
   if (!MP) return;
   MP.view = s; clearInterval(MP.tick);
-  const isHost = MP.isHost; const back = ()=>{ if (confirm('Leave this game?')) leaveGame(); };
-  const title = {race:'Race', steal:'Steal', blast:'Blast', duel:'Match Duel', tug:'Tug of War', memory:'Memory Flip', ttt:'Tic-Tac-Toe', gp:'Grand Prix'}[s.game] || 'Game';
+  const isHost = MP.isHost;
+  const back = s.phase==='room' ? ()=>{ if (confirm(isHost ? 'Close the room for everyone?' : 'Leave the room?')) leaveGame(); }
+                                : ()=>{ if (confirm('Stop this game and go back to the room?')) hostAction({type:'toroom'}); };
+  const title = (GAMES[s.game] && GAMES[s.game].name) || 'Game';
+  if (s.phase!=='gp' && s.phase!=='final') MP.gpv = null;
+  if (s.phase==='room'){ if (MP.blast){ MP.blast.stop(); MP.blast = null; } return renderRoom(s); }
+  if (s.co) return renderCo(s, title, back);
   if (s.game==='gp' && s.gp && (s.phase==='gp' || s.phase==='final')) return renderGP(s, title, back);
   if (s.phase==='blast'){
     if (MP.blast && MP.blastNo===s.gameNo && document.body.contains(MP.blastBoard)){ MP.blastBoard.replaceChildren(scoreboard(s, null, true)); return; }
@@ -1247,7 +1293,7 @@ function renderGame(s){
     return;
   }
   if (MP.blast){ MP.blast.stop(); MP.blast = null; }
-  if (s.phase==='lobby'){
+  if (false){
     const link = location.origin + location.pathname + '?code=' + s.code + (LOCAL?'&local=1':'');
     return screen(title+' · Lobby', back,
       h('div',{class:'card center'}, h('div',{class:'muted'},'Game code'), h('div',{class:'code'},s.code),
@@ -1373,11 +1419,694 @@ function renderGame(s){
     return screen('Game over', back,
       h('div',{class:'card center'}, label ? h('div',{class:'muted'},label) : null, h('div',{class:'big'}, headline), sub ? h('div',{class:'muted'}, sub) : null),
       scoreboard(s), h('div',{class:'spacer'}),
-      isHost ? h('div',{class:'row'}, h('button',{class:'btn gold',onclick:()=>{ MP.G.phase='lobby'; broadcast(); }},'Play again'), h('button',{class:'btn',onclick:leaveGame},'End game'))
-             : h('div',{class:'row'}, h('p',{class:'muted'},'Waiting for the host…'), h('button',{class:'btn',onclick:leaveGame},'Leave')));
+      h('button',{class:'btn gold',style:'width:100%',onclick:()=>hostAction({type:'toroom'})},'Back to the room'));
   }
 }
 
+
+
+/* ---------- Mystery Build: landmarks drawn from simple shapes (100 x 100, ground at y=92) ----------
+   p = polygon points · r = rect x y w h · d = dome (half ellipse) cx base-y rx ry · e = ellipse · c = circle · l = line x1 y1 x2 y2 width
+   A colour can go first, like "#ccc p ...". */
+const LANDMARKS = [
+ {n:'Eiffel Tower', w:'Paris, France', c:'#7a5c3e', s:['p 28 92 44 52 46.5 22 50 4 53.5 22 56 52 72 92 62 92 50 64 38 92','r 37 50 26 3','r 43 32 14 2.5']},
+ {n:'Great Pyramid of Giza', w:'Giza, Egypt', c:'#d4a85a', s:['p 6 92 46 30 86 92','#c29447 p 46 30 86 92 62 92','p 66 92 82 66 98 92']},
+ {n:'Statue of Liberty', w:'New York, USA', c:'#5f9e8f', s:['#9c8f7a r 38 70 24 22','#9c8f7a r 35 66 30 5','p 43 66 46 36 54 36 57 66','c 50 31 4.5','p 45 29 46 23 48 27 50 21 52 27 54 23 55 29','r 53.5 10 2.5 22','#e3a43a p 52 10 55 3 58 10','p 41 46 46 38 46 50']},
+ {n:'Taj Mahal', w:'Agra, India', c:'#ece7dc', s:['r 24 58 52 34','d 50 58 16 20','p 48.5 38 50 30 51.5 38','r 10 36 4 56','r 86 36 4 56','d 12 36 3 4','d 88 36 3 4','d 36 58 6 7','d 64 58 6 7','#b9b2a3 p 44 92 44 74 50 66 56 74 56 92']},
+ {n:'Big Ben', w:'London, England', c:'#b8935a', s:['r 42 30 16 62','#f4ecd8 c 50 39 5.5','p 41 30 50 12 59 30','p 49 12 50 2 51 12','#9c7c4a r 6 60 36 32','#9c7c4a r 58 60 36 32','#7a6040 p 6 60 24 52 42 60','#7a6040 p 58 60 76 52 94 60']},
+ {n:'Colosseum', w:'Rome, Italy', c:'#c9a77c', s:['p 6 92 6 46 66 40 94 58 94 92','#8a6e4c r 10 52 4 7','#8a6e4c r 18 52 4 7','#8a6e4c r 26 52 4 7','#8a6e4c r 34 51 4 7','#8a6e4c r 42 50 4 7','#8a6e4c r 50 49 4 7','#8a6e4c r 10 66 4 8','#8a6e4c r 18 66 4 8','#8a6e4c r 26 66 4 8','#8a6e4c r 34 66 4 8','#8a6e4c r 42 66 4 8','#8a6e4c r 50 66 4 8','#8a6e4c r 58 66 4 8','#8a6e4c r 10 80 4 9','#8a6e4c r 18 80 4 9','#8a6e4c r 26 80 4 9','#8a6e4c r 34 80 4 9','#8a6e4c r 42 80 4 9','#8a6e4c r 50 80 4 9','#8a6e4c r 58 80 4 9','#8a6e4c r 66 80 4 9','#8a6e4c r 74 80 4 9']},
+ {n:'Leaning Tower of Pisa', w:'Pisa, Italy', c:'#eee8dc', rot:6, s:['r 40 18 20 74','#cfc6b4 r 40 30 20 2','#cfc6b4 r 40 42 20 2','#cfc6b4 r 40 54 20 2','#cfc6b4 r 40 66 20 2','#cfc6b4 r 40 78 20 2','r 43 10 14 8','d 50 10 7 3']},
+ {n:'Sydney Opera House', w:'Sydney, Australia', c:'#f4f2ea', s:['#c8b79a r 6 80 88 12','p 12 80 26 42 38 80','p 30 80 48 30 60 80','p 54 80 72 40 84 80','#d9d6cc p 26 42 30 80 38 80','#d9d6cc p 48 30 52 80 60 80']},
+ {n:'Golden Gate Bridge', w:'San Francisco, USA', c:'#c0362c', s:['r 24 16 6 76','r 70 16 6 76','r 0 66 100 4','l 0 40 27 18 1.5','l 27 18 50 58 1.5','l 50 58 73 18 1.5','l 73 18 100 40 1.5','#3b6e9e r 0 86 100 6']},
+ {n:'Christ the Redeemer', w:'Rio de Janeiro, Brazil', c:'#e8e4da', s:['#4f7f45 p 0 92 30 70 50 62 70 70 100 92','#9a9a9a r 46 56 8 8','p 46 56 45.5 30 54.5 30 54 56','r 27 29 46 4','c 50 25 3.5']},
+ {n:'Great Wall of China', w:'China', c:'#a89272', s:['#5f8a4a p 0 92 0 70 20 58 45 72 70 50 100 64 100 92','p 0 70 20 58 45 72 70 50 100 64 100 58 70 44 45 66 20 52 0 64','r 16 44 9 12','r 66 36 9 12','p 16 44 20.5 40 25 44','p 66 36 70.5 32 75 36']},
+ {n:'Petra Treasury', w:'Petra, Jordan', c:'#d08a62', s:['#b5704c r 0 0 100 92','r 22 18 56 74','#b5704c r 26 58 5 34','#b5704c r 37 58 5 34','#b5704c r 58 58 5 34','#b5704c r 69 58 5 34','p 20 54 50 42 80 54','r 42 22 16 18','d 50 22 8 6']},
+ {n:'Parthenon', w:'Athens, Greece', c:'#e6dfd0', s:['#8a7a5a p 0 92 0 84 100 84 100 92','r 10 74 80 10','r 14 44 6 30','r 26 44 6 30','r 38 44 6 30','r 50 44 6 30','r 62 44 6 30','r 74 44 6 30','r 10 38 80 6','p 8 38 50 26 92 38']},
+ {n:'Burj Khalifa', w:'Dubai, UAE', c:'#9fb2c4', s:['r 38 62 24 30','r 41 44 18 18','r 43.5 28 13 16','r 45.5 16 9 12','r 47.5 8 5 8','p 49 8 50 0 51 8']},
+ {n:'Empire State Building', w:'New York, USA', c:'#b9b3a6', s:['r 30 60 40 32','r 36 40 28 20','r 41 26 18 14','r 45 18 10 8','r 47.5 10 5 8','p 49 10 50 2 51 10']},
+ {n:'St. Basil’s Cathedral', w:'Moscow, Russia', c:'#b8452f', s:['r 20 60 60 32','r 44 30 12 30','p 44 30 50 14 56 30','#2f7a52 e 30 52 7 8','#2f7a52 e 70 52 7 8','r 26 52 8 8','r 66 52 8 8','#3d5ea8 e 50 26 7 8','p 49 18 50 12 51 18','#e0b236 e 16 66 5 6','#e0b236 e 84 66 5 6','r 12 66 8 26','r 80 66 8 26']},
+ {n:'Stonehenge', w:'Wiltshire, England', c:'#8d8f8a', s:['#6f9a4c r 0 86 100 6','r 8 56 9 30','r 25 56 9 30','r 6 50 30 7','r 42 50 10 36','r 60 50 10 36','r 40 44 32 7','r 80 62 9 24','r 92 66 6 20']},
+ {n:'Machu Picchu', w:'Peru', c:'#5d7e4b', s:['#4a6a3b p 50 92 66 18 74 12 82 30 100 70 100 92','#8a8a7a r 6 80 50 4','#8a8a7a r 10 72 42 4','#8a8a7a r 16 64 30 4','#a59b85 r 22 56 6 8','#a59b85 r 32 56 6 8','p 0 92 0 84 60 84 60 92']},
+ {n:'Angkor Wat', w:'Siem Reap, Cambodia', c:'#9c8a68', s:['r 6 70 88 22','p 42 70 46 26 50 18 54 26 58 70','p 18 70 21 46 24 40 27 46 30 70','p 70 70 73 46 76 40 79 46 82 70','p 30 70 33 52 36 48 39 52 42 70','p 58 70 61 52 64 48 67 52 70 70','#3d6e8e r 0 88 100 4']},
+ {n:'Sagrada Família', w:'Barcelona, Spain', c:'#b8a07a', s:['r 14 60 72 32','p 18 60 22 20 26 60','p 28 60 32 14 36 60','p 40 60 45 8 50 2 55 8 60 60','p 64 60 68 14 72 60','p 74 60 78 20 82 60','#d9c7a1 c 22 22 1.5','#d9c7a1 c 32 16 1.5','#d9c7a1 c 68 16 1.5','#d9c7a1 c 78 22 1.5']},
+ {n:'Tower Bridge', w:'London, England', c:'#9d8f7a', s:['r 22 30 12 62','r 66 30 12 62','p 21 30 28 16 35 30','p 65 30 72 16 79 30','#3a6a9a r 34 38 32 4','#3a6a9a r 34 66 32 5','#3a6a9a r 0 66 22 5','#3a6a9a r 78 66 22 5','#3b6e9e r 0 84 100 8']},
+ {n:'Arc de Triomphe', w:'Paris, France', c:'#d9cfb8', s:['q M20 92 L20 30 L80 30 L80 92 L62 92 L62 64 C 62 48 38 48 38 64 L38 92 Z','r 18 24 64 6','#bfb39a r 24 36 52 4']},
+ {n:'Gateway Arch', w:'St. Louis, USA', c:'#b8c0c8', s:['q M14 92 C 22 0 78 0 86 92 L 80 92 C 72 14 28 14 20 92 Z']},
+ {n:'Space Needle', w:'Seattle, USA', c:'#d8d8d0', s:['p 42 92 48 40 52 40 58 92 54 92 50 50 46 92','e 50 36 18 4','#c48b2d e 50 33 14 3','r 49 14 2 18','p 49 14 50 6 51 14']},
+ {n:'CN Tower', w:'Toronto, Canada', c:'#c9c4bb', s:['p 44 92 48 30 52 30 56 92','e 50 30 8 5','e 50 22 4 3','r 49.2 0 1.6 22']},
+ {n:'Tokyo Tower', w:'Tokyo, Japan', c:'#e2502f', s:['p 26 92 44 50 47 24 50 6 53 24 56 50 74 92 64 92 50 64 36 92','#f4f4f4 r 36 48 28 4','#f4f4f4 r 42 30 16 3','#f4f4f4 r 47 16 6 2']},
+ {n:'Pantheon', w:'Rome, Italy', c:'#cdbf9f', s:['d 62 54 28 22','r 34 54 56 38','r 8 54 36 6','p 6 54 26 40 46 54','r 10 60 4 32','r 18 60 4 32','r 26 60 4 32','r 34 60 4 32','r 42 60 4 32']},
+ {n:'St. Peter’s Basilica', w:'Vatican City', c:'#d8cdb4', s:['r 6 64 88 28','r 24 54 52 10','p 38 54 50 46 62 54','r 38 36 24 10','d 50 36 14 16','r 47 16 6 6','p 47 16 50 10 53 16']},
+ {n:'Hagia Sophia', w:'Istanbul, Turkey', c:'#c98a6a', s:['r 20 62 60 30','d 50 62 20 18','r 30 52 40 10','d 50 52 16 14','r 8 30 3.5 62','r 89 30 3.5 62','r 16 40 3 52','r 81 40 3 52','p 8 30 9.75 22 11.5 30','p 89 30 90.75 22 92.5 30']},
+ {n:'Neuschwanstein Castle', w:'Bavaria, Germany', c:'#e8e2d6', s:['#5d8a4a p 0 92 0 78 40 70 100 80 100 92','r 30 44 30 34','r 60 30 10 48','p 59 30 65 14 71 30','r 24 50 7 28','p 23 50 27.5 38 32 50','r 40 34 8 10','p 39 34 44 24 49 34','#4c6a8e p 29 44 45 36 61 44']},
+ {n:'Brandenburg Gate', w:'Berlin, Germany', c:'#d4c7a6', s:['r 8 50 84 6','r 12 56 5 36','r 26 56 5 36','r 40 56 5 36','r 55 56 5 36','r 69 56 5 36','r 83 56 5 36','r 30 40 40 10','#5f7f6a r 42 30 16 10']},
+ {n:'Notre-Dame de Paris', w:'Paris, France', c:'#c4b79a', s:['r 18 30 20 62','r 62 30 20 62','r 38 46 24 46','#8a7d62 c 50 56 6','#8a7d62 r 22 36 12 10','#8a7d62 r 66 36 12 10','p 49 46 50 22 51 46']},
+ {n:'Atomium', w:'Brussels, Belgium', c:'#bcc3cc', s:['l 50 20 50 80 2','l 26 38 74 62 2','l 74 38 26 62 2','c 50 50 7','c 50 20 7','c 50 80 7','c 26 38 7','c 74 38 7','c 26 62 7','c 74 62 7']},
+ {n:'Petronas Towers', w:'Kuala Lumpur, Malaysia', c:'#b5bcc4', s:['r 24 30 16 62','r 60 30 16 62','r 26 20 12 10','r 62 20 12 10','p 31 20 32 4 33 20','p 67 20 68 4 69 20','r 40 52 20 3']},
+ {n:'The Shard', w:'London, England', c:'#9fb6c8', s:['p 34 92 48 4 52 8 66 92']},
+ {n:'Chrysler Building', w:'New York, USA', c:'#b9bcc0', s:['r 34 50 32 42','r 40 34 20 16','d 50 34 10 10','d 50 28 7 8','d 50 22 5 6','p 49 16 50 2 51 16']},
+ {n:'Washington Monument', w:'Washington, D.C., USA', c:'#e7e2d6', s:['p 45 92 47 14 53 14 55 92','p 47 14 50 6 53 14','#6b9a4f r 0 88 100 4']},
+ {n:'United States Capitol', w:'Washington, D.C., USA', c:'#efece4', s:['r 6 68 88 24','r 34 48 32 20','d 50 48 13 14','r 46 30 8 6','p 47 30 50 24 53 30','p 38 68 50 60 62 68']},
+ {n:'White House', w:'Washington, D.C., USA', c:'#f4f3ee', s:['r 10 56 80 36','r 10 52 80 4','p 38 52 50 44 62 52','#c9c6bc r 40 60 3 32','#c9c6bc r 46 60 3 32','#c9c6bc r 52 60 3 32','#c9c6bc r 58 60 3 32','#5f8a4a r 0 88 100 4']},
+ {n:'Lincoln Memorial', w:'Washington, D.C., USA', c:'#e8e3d6', s:['r 10 84 80 8','r 14 42 72 8','r 16 50 4 34','r 26 50 4 34','r 36 50 4 34','r 46 50 4 34','r 56 50 4 34','r 66 50 4 34','r 76 50 4 34','r 18 36 64 6']},
+ {n:'Forbidden City', w:'Beijing, China', c:'#b8382e', s:['#d9c9a0 r 4 80 92 12','r 16 54 68 26','#d6a531 p 6 56 50 40 94 56','#d6a531 p 14 42 50 30 86 42','r 26 42 48 10']},
+ {n:'Temple of Heaven', w:'Beijing, China', c:'#b03a2e', s:['#e8e4da r 14 84 72 8','r 28 66 44 18','#2f5f9e p 18 68 50 56 82 68','r 34 50 32 8','#2f5f9e p 24 52 50 40 76 52','r 40 36 20 6','#2f5f9e p 30 38 50 26 70 38','#d6a531 p 48 26 50 18 52 26']},
+ {n:'Himeji Castle', w:'Himeji, Japan', c:'#f2f0ea', s:['#8a8070 p 10 92 18 66 82 66 90 92','r 26 52 48 14','#5f6a6e p 20 54 50 44 80 54','r 32 40 36 10','#5f6a6e p 26 42 50 32 74 42','r 38 28 24 10','#5f6a6e p 32 30 50 18 68 30']},
+ {n:'Mont-Saint-Michel', w:'Normandy, France', c:'#9c9384', s:['#c9b98f r 0 86 100 6','p 14 86 30 64 46 52 54 50 70 62 86 86','r 44 36 14 16','p 43 36 51 22 59 36','p 50 22 51 4 52 22']},
+ {n:'Moai of Easter Island', w:'Rapa Nui, Chile', c:'#6e6458', s:['#6f9a4c r 0 86 100 6','p 14 86 14 46 18 36 28 36 30 50 28 86','p 40 86 40 40 45 28 56 28 58 46 56 86','p 70 86 70 48 74 38 84 38 86 52 84 86','#4a4238 r 44 44 10 3','#4a4238 r 72 52 10 3','#4a4238 r 16 50 10 3']},
+ {n:'Great Sphinx of Giza', w:'Giza, Egypt', c:'#cfa463', s:['p 8 92 8 74 60 70 70 60 70 46 82 42 90 50 90 70 94 92','#b8904f p 70 46 66 64 70 66 74 50','#b8904f r 6 86 30 6']},
+ {n:'Chichén Itzá', w:'Yucatán, Mexico', c:'#b9ab88', s:['r 8 82 84 10','r 14 72 72 10','r 20 62 60 10','r 26 52 48 10','r 32 42 36 10','r 40 30 20 12','#8a7d62 r 46 34 8 8','#8a7d62 p 44 92 46 30 54 30 56 92']},
+ {n:'Louvre Pyramid', w:'Paris, France', c:'#9ec3d6', s:['#d4c7a6 r 0 60 100 32','p 24 92 50 44 76 92','#7aa8c0 l 37 68 63 68 0.6','#7aa8c0 l 31 80 69 80 0.6','#7aa8c0 l 50 44 50 92 0.6']},
+ {n:'Dome of the Rock', w:'Jerusalem', c:'#3d7ab8', s:['p 18 92 18 64 30 52 70 52 82 64 82 92','#e0b236 d 50 52 16 18','#e0b236 p 49 34 50 28 51 34','#2f5f9e r 18 64 64 4']},
+ {n:'Burj Al Arab', w:'Dubai, UAE', c:'#eef1f4', s:['#3b8fd1 r 0 86 100 6','q M34 86 L 34 10 C 64 22 74 56 66 86 Z','r 32 6 3 80','#c9d3dc r 60 46 18 3']},
+ {n:'Marina Bay Sands', w:'Singapore', c:'#c9d0d6', s:['p 20 92 22 30 32 30 32 92','p 44 92 46 30 56 30 56 92','p 68 92 70 30 80 30 80 92','q M14 30 L 90 28 L 86 22 L 18 24 Z','#3b8fd1 r 0 88 100 4']},
+ {n:'London Eye', w:'London, England', c:'#d8dde2', s:['e 50 46 34 34','#87ceeb e 50 46 31 31','l 50 46 50 12 0.6','l 50 46 84 46 0.6','l 50 46 16 46 0.6','l 50 46 74 22 0.6','l 50 46 26 22 0.6','l 50 46 74 70 0.6','l 50 46 26 70 0.6','p 40 92 50 46 60 92 56 92 50 60 44 92','#3b6e9e r 0 88 100 4']},
+ {n:'Milan Cathedral', w:'Milan, Italy', c:'#ece6da', s:['r 10 52 80 40','p 10 52 50 34 90 52','p 49 34 50 8 51 34','p 14 52 15 36 16 52','p 24 50 25 34 26 50','p 34 46 35 30 36 46','p 64 46 65 30 66 46','p 74 50 75 34 76 50','p 84 52 85 36 86 52']},
+ {n:'Cologne Cathedral', w:'Cologne, Germany', c:'#6e6a62', s:['r 22 44 16 48','r 62 44 16 48','r 38 56 24 36','p 22 44 30 6 38 44','p 62 44 70 6 78 44','p 40 56 50 46 60 56']},
+ {n:'Sydney Harbour Bridge', w:'Sydney, Australia', c:'#8a9096', s:['q M14 64 C 30 10 70 10 86 64 L 82 64 C 68 22 32 22 18 64 Z','r 0 62 100 3','r 8 44 8 48','r 84 44 8 48','#3b6e9e r 0 84 100 8']},
+ {n:'Lotus Temple', w:'New Delhi, India', c:'#f4f3ee', s:['#d9d4c6 r 10 84 80 8','p 22 84 30 52 40 84','p 60 84 70 52 78 84','p 34 84 42 40 50 84','p 50 84 58 40 66 84','p 42 84 50 32 58 84']},
+ {n:'Willis Tower', w:'Chicago, USA', c:'#2f3338', s:['r 30 46 40 46','r 34 30 14 16','r 50 22 14 24','r 36 18 10 12','r 40 4 1.5 14','r 56 6 1.5 16']},
+ {n:'One World Trade Center', w:'New York, USA', c:'#a9bfd0', s:['r 36 80 28 12','p 36 80 40 18 60 18 64 80','r 49.2 2 1.6 16']},
+ {n:'Mount Fuji', w:'Japan', c:'#5f6f8a', s:['p 0 92 38 24 62 24 100 92','#ffffff p 31 36 38 24 62 24 69 36 60 32 54 38 48 32 40 38']},
+ {n:'Matterhorn', w:'Swiss Alps', c:'#6a6f78', s:['p 6 92 40 30 54 6 62 26 70 40 96 92','#ffffff p 46 18 54 6 60 22 54 20 50 26']},
+ {n:'Windsor Castle', w:'Windsor, England', c:'#b8ad98', s:['r 6 58 88 34','r 40 30 20 28','r 38 26 4 4','r 46 26 4 4','r 54 26 4 4','r 6 54 4 4','r 14 54 4 4','r 22 54 4 4','r 74 54 4 4','r 82 54 4 4','r 90 54 4 4','#5f8a4a p 0 92 0 86 100 86 100 92']},
+ {n:'Kremlin’s Spasskaya Tower', w:'Moscow, Russia', c:'#a83a2c', s:['r 38 50 24 42','r 41 34 18 16','#f4ecd8 c 50 42 5','r 43 22 14 12','p 43 22 50 4 57 22','#d6a531 p 49 4 50 0 51 4']},
+ {n:'Uluru', w:'Northern Territory, Australia', c:'#b8552f', s:['#d9a85f r 0 84 100 8','q M8 86 C 14 50 30 44 50 44 C 72 44 88 52 94 86 Z']},
+ {n:'Golden Pavilion (Kinkaku-ji)', w:'Kyoto, Japan', c:'#d6a531', s:['#3b6e9e r 0 84 100 8','r 26 64 48 20','#5a4a38 p 18 66 50 58 82 66','r 30 48 40 12','#5a4a38 p 22 50 50 40 78 50','r 36 34 28 8','#5a4a38 p 30 36 50 24 70 36']},
+ {n:'Alamo', w:'San Antonio, USA', c:'#d8cbb0', s:['p 20 92 20 52 38 52 42 40 50 34 58 40 62 52 80 52 80 92','#8a7d62 p 44 92 44 66 50 60 56 66 56 92','#8a7d62 r 28 58 6 8','#8a7d62 r 66 58 6 8']}
+];
+
+const LANDMARK_WIKI = {"Eiffel Tower": "Eiffel_Tower", "Great Pyramid of Giza": "Great_Pyramid_of_Giza", "Statue of Liberty": "Statue_of_Liberty", "Taj Mahal": "Taj_Mahal", "Big Ben": "Big_Ben", "Colosseum": "Colosseum", "Leaning Tower of Pisa": "Leaning_Tower_of_Pisa", "Sydney Opera House": "Sydney_Opera_House", "Golden Gate Bridge": "Golden_Gate_Bridge", "Christ the Redeemer": "Christ_the_Redeemer_(statue)", "Great Wall of China": "Great_Wall_of_China", "Petra Treasury": "Al-Khazneh", "Parthenon": "Parthenon", "Burj Khalifa": "Burj_Khalifa", "Empire State Building": "Empire_State_Building", "St. Basil’s Cathedral": "Saint_Basil's_Cathedral", "Stonehenge": "Stonehenge", "Machu Picchu": "Machu_Picchu", "Angkor Wat": "Angkor_Wat", "Sagrada Família": "Sagrada_Família", "Tower Bridge": "Tower_Bridge", "Arc de Triomphe": "Arc_de_Triomphe", "Gateway Arch": "Gateway_Arch", "Space Needle": "Space_Needle", "CN Tower": "CN_Tower", "Tokyo Tower": "Tokyo_Tower", "Pantheon": "Pantheon,_Rome", "St. Peter’s Basilica": "St._Peter's_Basilica", "Hagia Sophia": "Hagia_Sophia", "Neuschwanstein Castle": "Neuschwanstein_Castle", "Brandenburg Gate": "Brandenburg_Gate", "Notre-Dame de Paris": "Notre-Dame_de_Paris", "Atomium": "Atomium", "Petronas Towers": "Petronas_Towers", "The Shard": "The_Shard", "Chrysler Building": "Chrysler_Building", "Washington Monument": "Washington_Monument", "United States Capitol": "United_States_Capitol", "White House": "White_House", "Lincoln Memorial": "Lincoln_Memorial", "Forbidden City": "Forbidden_City", "Temple of Heaven": "Temple_of_Heaven", "Himeji Castle": "Himeji_Castle", "Mont-Saint-Michel": "Mont-Saint-Michel", "Moai of Easter Island": "Moai", "Great Sphinx of Giza": "Great_Sphinx_of_Giza", "Chichén Itzá": "Chichen_Itza", "Louvre Pyramid": "Louvre_Pyramid", "Dome of the Rock": "Dome_of_the_Rock", "Burj Al Arab": "Burj_Al_Arab", "Marina Bay Sands": "Marina_Bay_Sands", "London Eye": "London_Eye", "Milan Cathedral": "Milan_Cathedral", "Cologne Cathedral": "Cologne_Cathedral", "Sydney Harbour Bridge": "Sydney_Harbour_Bridge", "Lotus Temple": "Lotus_Temple", "Willis Tower": "Willis_Tower", "One World Trade Center": "One_World_Trade_Center", "Mount Fuji": "Mount_Fuji", "Matterhorn": "Matterhorn", "Windsor Castle": "Windsor_Castle", "Kremlin’s Spasskaya Tower": "Spasskaya_Tower", "Uluru": "Uluru", "Golden Pavilion (Kinkaku-ji)": "Kinkaku-ji", "Alamo": "Alamo_Mission_in_San_Antonio"};
+/* ---------- Room: game catalog, setup, results ---------- */
+const GAMES = {
+  blast:  {name:'Blast', desc:'Hit the right asteroids (90 seconds)', len:false},
+  race:   {name:'Race', desc:'Fastest correct answer wins', unit:'questions'},
+  steal:  {name:'Steal', desc:'Like Race, but right answers steal from the leader', unit:'questions'},
+  gp:     {name:'Grand Prix', desc:'Race cars: fast right answers pull ahead', unit:'questions'},
+  duel:   {name:'Match Duel', desc:'Claim matching pairs before the others', unit:'pairs', cap:12},
+  memory: {name:'Memory Flip', desc:'Take turns finding pairs', unit:'pairs', cap:8},
+  tug:    {name:'Tug of War', desc:'Two teams pull the rope with right answers', len:false, min:2},
+  ttt:    {name:'Tic-Tac-Toe Quiz', desc:'Answer right to claim a square', len:false, min:2},
+  bridge: {name:'Bridge Builder', desc:'Build a bridge across the canyon before the flood rises', team:true, unit:'planks'},
+  temple: {name:'Build a Temple', desc:'Earn stones and raise a Greek temple before sunset', team:true, unit:'stones'},
+  boss:   {name:'Boss Battle', desc:'Team up to defeat the Grammar Golem', team:true, unit:'hits'},
+  escape: {name:'Escape Room', desc:'One reads, one picks: open 5 locks before time runs out', team:true, unit:'answers'},
+  mystery:{name:'Mystery Build', desc:'Build a famous landmark piece by piece and guess what it is', team:true, unit:'pieces'}
+};
+const LENGTHS = [6, 10, 15, 20, 30, 50];
+function roomAction(id, m){
+  const G = MP.G;
+  if (m.type==='choosing' && G.phase==='room'){
+    if (m.on && (!G.chooser || G.chooser===id || G.players[G.chooser].left)) G.chooser = id;
+    else if (!m.on && G.chooser===id) G.chooser = null;
+    broadcast(); return true;
+  }
+  if (m.type==='start' && G.phase==='room'){
+    const c = m.cfg || {}; const game = String(c.game);
+    if (!GAMES[game]) return true;
+    if (G.chooser && G.chooser!==id && !G.players[G.chooser].left) return true;
+    const active = G.order.filter(x=>!G.players[x].left);
+    if (GAMES[game].min && active.length < GAMES[game].min){ if (id==='host') toast(GAMES[game].name+' needs at least 2 players.'); return true; }
+    const chosen = (Array.isArray(c.decks) ? c.decks : []).map(String).slice(0, 50).map(deckById).filter(Boolean);
+    if (!chosen.length) return true;
+    const dir = c.dir==='dt' ? 'dt' : 'td';
+    const seen = new Set(); const items = [];
+    chosen.forEach(d => prompts(d, dir).forEach(it => { const k = it.q+'\u0001'+it.a; if (!seen.has(k)){ seen.add(k); items.push(it); } }));
+    if (items.length < 4){ if (id==='host') toast('Pick decks with at least 4 cards in total.'); return true; }
+    let len = c.len==='all' ? items.length : (LENGTHS.includes(+c.len) ? +c.len : 10);
+    if (GAMES[game].cap) len = Math.min(len, GAMES[game].cap);
+    if (!GAMES[game].team) len = Math.min(len, items.length);
+    const bo = c.blast || {};
+    G.cfgBlast = {move: bo.move==='bounce'?'bounce':'fall', speed: SPEEDS[bo.speed] ? bo.speed : 'normal', speedup: bo.speedup!==false};
+    const tm = c.time==='none' ? 'none' : ([2,3,5,10,15,20,30,45,60].includes(+c.time) ? +c.time : 'auto');
+    Object.assign(G, {game, dir, len, items, deckName: chosen.map(d=>d.name).join(' + '), chooser:null, startedBy:id, cardQ:[], timeSetting: tm});
+    startGame(); return true;
+  }
+  if (m.type==='toroom' && G.phase!=='room'){
+    clearTimeout(G.timer); clearInterval(G.coTimer);
+    if (G.phase==='final' && !G.recorded) recordResult(G);
+    G.phase = 'room'; G.co = null; G.chooser = null; broadcast(); return true;
+  }
+  if (m.type==='co' || m.type==='esc' || m.type==='mguess'){ coAction(id, m); return true; }
+  return false;
+}
+function drawCard(G){
+  if (!G.cardQ || !G.cardQ.length) G.cardQ = shuffle(G.items);
+  return G.cardQ.pop();
+}
+function recordResult(G){
+  G.recorded = true; G.played++;
+  const act = G.order.filter(x=>!G.players[x].left); const name = id => G.players[id] ? G.players[id].name : '?';
+  let text = '';
+  if (G.co){ if (G.co.won) G.teamWins++; text = G.co.won ? 'Team win' : 'Team lost'; }
+  else if (G.game==='tug'){ const w = act.filter(x=>G.team && G.team[x]===G.winnerTeam); w.forEach(x=>G.tally[x]=(G.tally[x]||0)+1); text = (G.winnerTeam===0?'Teal':'Orange')+' team won'; }
+  else if (G.game==='gp'){ if (G.gp && G.gp.winner){ G.tally[G.gp.winner]=(G.tally[G.gp.winner]||0)+1; text = name(G.gp.winner)+' won'; } }
+  else if (G.game==='ttt'){ const r = G.ttt && G.ttt.result || {}; if (r.winner){ G.tally[r.winner]=(G.tally[r.winner]||0)+1; text = name(r.winner)+' won'; } else text = 'Draw'; }
+  else if (act.length > 1){ const top = Math.max(...act.map(x=>G.players[x].score)); const tops = act.filter(x=>G.players[x].score===top);
+    if (tops.length===1 && top>0){ G.tally[tops[0]]=(G.tally[tops[0]]||0)+1; text = name(tops[0])+' won'; } else text = 'Tie'; }
+  else text = act.length ? 'Score '+G.players[act[0]].score : '';
+  G.history.push({game:GAMES[G.game].name, text});
+}
+
+/* ---------- Team games (host side) ---------- */
+function coStart(G, active){
+  const goal = G.len, now = Date.now();
+  let secs = coSuggested(G.game, goal);
+  if (G.timeSetting==='none') secs = 0; else if (+G.timeSetting > 0) secs = Math.round(+G.timeSetting*60);
+  G.co = {kind:G.game, goal, prog:0, endAt: secs ? now + secs*1000 : 0, total: secs*1000, won:null, last:{}, hits:[], seq:0};
+  if (G.game==='bridge'){ G.co.planks = [0,0]; G.co.side = {}; active.forEach((id,i)=>G.co.side[id]=i%2); }
+  if (G.game==='temple'){ G.co.cracks = 0; }
+  if (G.game==='mystery'){
+    // a different landmark every time: remember which ones this room owner has already built
+    let seen = store.get('fa_seen_landmarks', []); if (!Array.isArray(seen)) seen = [];
+    let pool = LANDMARKS.map((x,i)=>i).filter(i=>!seen.includes(i)); if (!pool.length){ seen = []; pool = LANDMARKS.map((x,i)=>i); }
+    const idx = pool[Math.floor(Math.random()*pool.length)]; seen.push(idx); store.set('fa_seen_landmarks', seen);
+    const others = shuffle(LANDMARKS.map((x,i)=>i).filter(i=>i!==idx)).slice(0,5);
+    G.co.lm = idx; G.co.options = shuffle([idx, ...others]); G.co.wrong = []; G.co.guessedAt = null;
+  }
+  if (G.game==='boss'){ G.co.hp = goal*10; G.co.max = goal*10; G.co.hearts = 5; }
+  if (G.game==='escape'){ G.co.locks = 5; G.co.per = Math.max(1, Math.ceil(goal/5)); G.co.goal = G.co.per*5; G.co.turn = 0; G.co.n = 0; escNext(G); }
+  else { G.tq = {}; active.forEach(newTugQ); }
+  G.phase = 'co';
+  clearInterval(G.coTimer);
+  if (G.co.endAt) G.coTimer = setInterval(()=>{ if (G.co && G.co.won==null && Date.now() >= G.co.endAt){ coFinish(G, false); } }, 500);
+  broadcast();
+}
+function escNext(G){
+  const act = G.order.filter(x=>!G.players[x].left); const C = G.co;
+  const reader = act[C.turn % act.length], picker = act.length > 1 ? act[(C.turn+1) % act.length] : reader;
+  const it = drawCard(G); C.n++;
+  C.q = {n:C.n, q:it.q, a:it.a, options:makeOptions(G.items, it), reader, picker};
+}
+function coSuggested(game, goal){ return {bridge: Math.max(60, goal*9), temple: Math.max(60, goal*9), escape: Math.max(90, goal*14), boss: 0, mystery: Math.max(90, goal*10)}[game] || 0; }
+function coFinish(G, won){ const C = G.co; if (!C || C.won!=null) return; C.won = won; clearInterval(G.coTimer); G.phase = 'final'; broadcast(); }
+function coAction(id, m){
+  const G = MP.G, C = G.co; if (!C || C.won!=null || G.phase!=='co') return;
+  const now = Date.now(); C.seq++;
+  if (m.type==='esc' && C.kind==='escape'){
+    const q = C.q; if (!q || m.n!==q.n || id!==q.picker) return;
+    const ok = String(m.choice)===q.a;
+    if (ok){ C.prog++; G.players[id].score++; } else { if (C.endAt) C.endAt -= 15000; G.cardQ.unshift({q:q.q, a:q.a, deck:(G.items.find(x=>x.q===q.q)||{}).deck}); }
+    C.lastEsc = {ok, a:q.a, prompt:q.q, by:id, seq:C.seq};
+    if (C.prog >= C.goal) return coFinish(G, true);
+    C.turn++; escNext(G); broadcast(); return;
+  }
+  if (m.type==='mguess' && C.kind==='mystery'){
+    const g = +m.idx; if (!C.options.includes(g) || C.wrong.includes(g)) return;
+    if (g===C.lm){ C.guessedAt = Math.round(100*C.prog/C.goal); C.guesser = id; return coFinish(G, true); }
+    C.wrong.push(g); if (C.endAt) C.endAt -= 10000; C.ev = {ok:false, guess:true, by:id, seq:C.seq}; broadcast(); return;
+  }
+  if (m.type!=='co') return;
+  if (C.kind==='mystery' && C.prog >= C.goal) return;
+  const t = G.tq && G.tq[id]; if (!t || m.n!==t.n) return;
+  const ok = String(m.choice)===t.a;
+  const ev = {ok, by:id, seq:C.seq};
+  if (ok){
+    G.players[id].score++;
+    if (C.kind==='bridge'){ const sd = C.side[id]!=null ? C.side[id] : 0; C.planks[sd]++; C.prog = C.planks[0]+C.planks[1]; }
+    if (C.kind==='temple' || C.kind==='mystery'){ C.prog++; }
+    if (C.kind==='boss'){
+      let dmg = 10; const partner = Object.keys(C.last).find(o => o!==id && C.last[o].ok && now - C.last[o].t < 3000);
+      if (partner){ dmg += 10; ev.combo = true; }
+      C.hp = Math.max(0, C.hp - dmg); ev.dmg = dmg; C.prog = C.max - C.hp;
+    }
+  } else {
+    if (C.kind==='bridge'){ const sd = C.side[id]!=null ? C.side[id] : 0; if (C.planks[sd] > 0){ C.planks[sd]--; ev.lost = true; } C.prog = C.planks[0]+C.planks[1]; }
+    if (C.kind==='temple'){ if (C.prog > 0){ C.prog--; ev.lost = true; } C.cracks++; }
+    if (C.kind==='mystery'){ if (C.prog > 0){ C.prog--; ev.lost = true; } }
+    if (C.kind==='boss'){ C.hearts = Math.max(0, C.hearts-1); }
+    G.cardQ.unshift({q:t.q, a:t.a, deck:t.deck});
+  }
+  C.last[id] = {ok, t:now}; C.ev = ev;
+  newTugQ(id); G.tq[id].last = {ok, a:t.a};
+  if ((C.kind==='bridge' || C.kind==='temple') && C.prog >= C.goal) return coFinish(G, true);
+  if (C.kind==='boss' && C.hp <= 0) return coFinish(G, true);
+  if (C.kind==='boss' && C.hearts <= 0) return coFinish(G, false);
+  broadcast();
+}
+function coPublic(G, forId, s){
+  const C = G.co;
+  s.co = {kind:C.kind, goal:C.goal, prog:C.prog, remaining: C.endAt ? Math.max(0, C.endAt-Date.now()) : 0, total:C.total, won:C.won, ev:C.ev||null,
+    planks:C.planks, side:C.side, cracks:C.cracks, hp:C.hp, max:C.max, hearts:C.hearts, locks:C.locks, per:C.per, lastEsc:C.lastEsc||null,
+    lm:C.lm, options:C.options, wrong:C.wrong, guessedAt:C.guessedAt, guesser:C.guesser||null};
+  if (C.kind==='escape' && C.q){
+    const q = C.q; s.co.esc = {n:q.n, reader:q.reader, picker:q.picker,
+      prompt: (forId===q.reader || q.reader===q.picker) ? q.q : null, options: forId===q.picker ? q.options : null};
+  } else { const t = G.tq && G.tq[forId]; if (t) s.myQ = {n:t.n, prompt:t.q, options:t.options, last:t.last||null}; }
+}
+
+/* ---------- Room screen ---------- */
+function renderRoom(s){
+  const isHost = MP.isHost; const me = s.you;
+  const active = s.order.filter(id=>!s.players[id].left);
+  const link = location.origin + location.pathname + '?code=' + s.code + (LOCAL?'&local=1':'') + (QS.get('broker')?'&nop2p=1&broker='+encodeURIComponent(QS.get('broker')):'');
+  const back = ()=>{ if (confirm(isHost ? 'Close the room for everyone?' : 'Leave the room?')) leaveGame(); };
+  const someoneElse = s.chooser && s.chooser!==me && s.players[s.chooser] && !s.players[s.chooser].left;
+  if (MP.setup && someoneElse) MP.setup = null;
+  if (MP.setup) return renderSetup(s);
+  const card = (key) => h('button',{class:'btn mode', disabled: !!someoneElse, onclick:()=>{ MP.setup = {game:key}; hostAction({type:'choosing', on:true}); renderRoom(MP.view); }},
+    GAMES[key].name, h('small',null, GAMES[key].desc + (GAMES[key].min ? ' · 2+ players' : '')));
+  const tallyRow = active.map(id=>h('div',{class:'player'+(id===me?' me':'')}, h('span',null, h('span',{class:'dot',style:'background:'+s.players[id].color}), txt(s.players[id].name + (id===me?' (you)':'') + (id==='host'?' · room owner':''))),
+    h('span',{class:'muted'}, (s.tally[id]||0)+' wins')));
+  screen('Game room', back,
+    h('div',{class:'card center'},
+      h('div',{class:'muted'},'Room code'), h('div',{class:'code'}, s.code),
+      isHost && !LOCAL && MP.net.status!=='solo' ? h('div',{class:'net-status','data-st':MP.net.status||'online'}, netStatusText(MP.net.status||'online')) : null,
+      isHost && MP.net.status==='solo' ? h('div',{class:'muted',style:'font-size:13px'},'Offline: you can play alone. Friends can’t join right now.') : null,
+      h('div',{class:'row',style:'justify-content:center;margin-top:8px'},
+        h('button',{class:'btn small',onclick:async()=>{ try{ if (navigator.share) await navigator.share({title:'Join my Flashcard Arena room',text:'Room code: '+s.code,url:link}); else { await navigator.clipboard.writeText(link); toast('Link copied'); } }catch(e){} }},'Share invite link'))),
+    h('h2',null,'In the room'), h('div',{class:'players'}, ...tallyRow),
+    h('p',{class:'muted',style:'font-size:13px;margin:6px 0 0'}, s.played ? (s.played+' game'+(s.played>1?'s':'')+' played · '+s.teamWins+' team win'+(s.teamWins===1?'':'s')+(s.history.length ? ' · Last: '+s.history[s.history.length-1].game+', '+s.history[s.history.length-1].text : '')) : 'Pick any game to start. Everyone in the room can choose.'),
+    someoneElse ? h('div',{class:'feedback'}, s.players[s.chooser].name+' is choosing a game…') : null,
+    h('h2',null,'Team games'), h('div',{class:'grid2'}, ...['mystery','bridge','temple','boss','escape'].map(card)),
+    h('h2',null,'Head-to-head games'), h('div',{class:'grid2'}, ...['blast','race','steal','gp','duel','memory','tug','ttt'].map(card)),
+    h('div',{class:'spacer'}),
+    h('button',{class:'btn',style:'width:100%',onclick:back}, isHost ? 'Close room' : 'Leave room'));
+}
+function renderSetup(s){
+  const g = MP.setup.game, G0 = GAMES[g];
+  const remembered = store.get('fa_room_cfg', {});
+  const picked = new Set((remembered.decks||[]).filter(id=>s.deckList.some(d=>d.id===id)));
+  if (!picked.size && s.deckList[0]) picked.add(s.deckList[0].id);
+  const total = () => s.deckList.filter(d=>picked.has(d.id)).reduce((n,d)=>n+d.n,0);
+  const info = h('div',{class:'muted',style:'font-size:13px;margin-top:6px'});
+  const lenSel = h('select');
+  const fillLen = () => {
+    const n = total(); const prev = lenSel.value || String(remembered.len||'10');
+    const opts = LENGTHS.filter(x=>G0.team || x < n).map(x=>h('option',{value:String(x)}, x+' '+(G0.unit||'')));
+    opts.push(h('option',{value:'all'}, (G0.team ? 'Every card: ' : 'All: ') + n + ' ' + (G0.unit||'')));
+    lenSel.replaceChildren(...opts); lenSel.value = [...lenSel.options].some(o=>o.value===prev) ? prev : (lenSel.options[0]||{}).value;
+    info.textContent = n + ' cards in the chosen decks' + (G0.team ? '. Pick "Every card" to work through all of them.' : '.');
+  };
+  const list = h('div',{class:'decklist'}, ...s.deckList.map(d=>{
+    const cb = h('input',{type:'checkbox'}); cb.checked = picked.has(d.id);
+    cb.addEventListener('change', ()=>{ if (cb.checked) picked.add(d.id); else picked.delete(d.id); fillLen(); });
+    return h('label',{class:'deckpick'}, cb, h('span',{class:'name'}, txt(d.name)), h('span',{class:'pill'}, d.n));
+  }));
+  const dirSel = h('select',null, h('option',{value:'td'},'Show term, answer with definition'), h('option',{value:'dt'},'Show definition, answer with term'));
+  dirSel.value = remembered.dir==='dt' ? 'dt' : 'td';
+  const timeSel = h('select');
+  const fillTime = () => {
+    const n = lenSel.value==='all' ? total() : (+lenSel.value || 10); const sug = coSuggested(g, g==='escape' ? Math.ceil(n/5)*5 : n);
+    const prev = timeSel.value || String(remembered.time || (g==='boss' ? 'none' : 'auto'));
+    const fmt = x => x >= 60 ? Math.floor(x/60)+' min'+(x%60 ? ' '+(x%60)+' s' : '') : x+' s';
+    timeSel.replaceChildren(...[ sug ? h('option',{value:'auto'},'Suggested: '+fmt(sug)) : null, h('option',{value:'none'},'No time limit'),
+      ...[2,3,5,10,15,20,30,45,60].map(m=>h('option',{value:String(m)}, m+' minutes')) ].filter(Boolean));
+    timeSel.value = [...timeSel.options].some(o=>o.value===prev) ? prev : timeSel.options[0].value;
+  };
+  lenSel.addEventListener('change', fillTime);
+  fillLen(); fillTime();
+  list.addEventListener('change', fillTime);
+  const cancel = ()=>{ MP.setup = null; hostAction({type:'choosing', on:false}); if (MP.view) renderRoom(MP.view); };
+  screen(G0.name, cancel,
+    h('p',{class:'muted',style:'margin-top:0'}, G0.desc + (G0.team ? '. Everyone works together.' : '.')),
+    h('div',{class:'card'},
+      h('label',{style:'margin-top:0'},'Decks (pick one or more)'), list, info,
+      h('label',null,'Direction'), dirSel,
+      G0.len!==false ? h('label',null, G0.team ? 'How much to build' : 'Length') : null, G0.len!==false ? lenSel : null,
+      G0.team ? h('label',null,'Time limit') : null, G0.team ? timeSel : null),
+    h('button',{class:'btn gold',style:'width:100%',onclick:()=>{
+      if (!picked.size) return toast('Pick at least one deck');
+      if (total() < 4) return toast('Pick decks with at least 4 cards in total');
+      const cfg = {game:g, decks:[...picked], dir:dirSel.value, len: lenSel.value || '10', blast: blastOpts(), time: G0.team ? timeSel.value : 'auto'};
+      store.set('fa_room_cfg', {decks:cfg.decks, dir:cfg.dir, len:cfg.len, time: G0.team ? cfg.time : remembered.time});
+      MP.setup = null; hostAction({type:'start', cfg});
+    }},'Start'), h('div',{class:'spacer'}), h('button',{class:'btn',style:'width:100%',onclick:cancel},'Cancel'));
+}
+
+/* ---------- Builders and the wrecker (animated SVG characters) ---------- */
+const FEMALE_NAMES = new Set(('mary sarah kristin kristen kirsten emily hannah rachel ruth esther rebecca elizabeth karen linda susan jessica ashley amanda megan lauren rose grace joy hope faith ann anne jane june kate katie beth kim lynn brooke paige claire michelle nicole abigail lydia naomi miriam judith leah heidi ingrid carmen yvonne dawn gwen meg jill liz sue amy lucy ivy eve ella elise margaret dorothy shirley carol janet joyce doris fern pearl ruby opal hazel violet iris lily erin kayla madison olivia emma sophia ava mia harper evelyn chloe zoe natalie samantha victoria allison alexis taylor morgan sydney jenny jennifer lisa laura julie heather melissa stephanie rebekah esther charlotte audrey ellie aubrey addison avery scarlett nora riley savannah brooklyn leah stella hailey maya anna sadie autumn caroline ruthie lois priscilla dorcas phoebe martha marie louise alice helen frances gloria teresa theresa beverly denise tammy cheryl kathy cathy debbie deborah sharon diane brenda pamela nancy betty barbara patricia kimberly christine christina katherine catherine kathryn kaitlyn caitlin madeline madelyn marilyn jolene arlene darlene irene eileen kathleen colleen maureen doreen noreen lorraine elaine jasmine kristine justine ellen gretchen gwendolyn jocelyn carolyn evelyn ashlyn kaylee shelby whitney courtney lindsey kelsey chelsea lacey stacey tracey janice bernice candice alice').split(' '));
+const MALE_EXCEPTIONS = new Set('joshua luca ezra elisha isaiah jonah noah micah jeremiah obadiah zechariah zachariah elijah josiah judah andrea nicola sasha misha kosta dana jamie'.split(' '));
+function isFemaleName(name){
+  const n = String(name||'').trim().split(/\s+/)[0].toLowerCase().replace(/[^a-zà-ÿ]/g,'');
+  if (!n) return false; if (FEMALE_NAMES.has(n)) return true; if (MALE_EXCEPTIONS.has(n)) return false;
+  return /(a|ie|ine|elle|ette|een|lyn|lynn|leigh|anne|issa|ina|ita)$/.test(n);
+}
+const SKINS = ['#f1c9a5','#d9a47a','#b97a52','#8d5a3b','#f5d6bd'];
+const HAIRS = ['#3b2a1f','#7a4a2a','#c58b3a','#1f1a17','#9b5b2e'];
+function figure(opts){
+  // facing right, feet at 0,0, about 34 units tall
+  const g = svgEl('g',{});
+  const skin = opts.skin, hair = opts.hair;
+  const leg = (dx, phase) => { const l = svgEl('g',{}); l.append(svgEl('rect',{x:dx-1.8,y:-13,width:3.6,height:12,rx:1.5,fill: opts.mean ? '#3a2a44' : '#2f3e5c'}), svgEl('rect',{x:dx-2,y:-2,width:5.5,height:2.4,rx:1,fill:'#2a2a2a'}));
+    if (!opts.still) l.append(svgEl('animateTransform',{attributeName:'transform',type:'rotate',values: phase ? `20 ${dx} -12;-20 ${dx} -12;20 ${dx} -12` : `-20 ${dx} -12;20 ${dx} -12;-20 ${dx} -12`,dur:'.42s',repeatCount:'indefinite'})); return l; };
+  g.append(leg(-2,0), leg(2,1));
+  if (opts.mean){
+    g.append(svgEl('path',{d:'M-7,-12 L-6,-27 L6,-27 L7,-12 Z',fill:'#5b2a6e'}), svgEl('rect',{x:-7,y:-16,width:14,height:2.5,fill:'#2b1433'}));
+    g.append(svgEl('circle',{cx:0,cy:-31.5,r:5.5,fill:'#86b06e'}));
+    g.append(svgEl('path',{d:'M-5,-35 L-4,-40 L-2,-36 L0,-41 L2,-36 L4,-40 L5,-35 Z',fill:'#1e1e1e'}));
+    g.append(svgEl('path',{d:'M0.5,-34 L4.5,-32.5 M-3.5,-33 L-0.5,-34',stroke:'#1e1e1e','stroke-width':1.2,'stroke-linecap':'round'}));
+    g.append(svgEl('circle',{cx:3,cy:-31.5,r:.9,fill:'#ffde3b'}), svgEl('circle',{cx:-1.5,cy:-31.5,r:.9,fill:'#ffde3b'}));
+    g.append(svgEl('path',{d:'M-1,-28 L4,-28.5',stroke:'#1e1e1e','stroke-width':1}), svgEl('path',{d:'M0,-28.3 L.6,-27.2 L1.2,-28.4 M2.2,-28.5 L2.8,-27.3 L3.4,-28.6',stroke:'#fff','stroke-width':.6,fill:'none'}));
+    const hammer = svgEl('g',{}); hammer.append(svgEl('rect',{x:3,y:-40,width:2,height:18,rx:1,fill:'#7a4a28'}), svgEl('rect',{x:-1,y:-45,width:10,height:6,rx:1.5,fill:'#6b7078',stroke:'#3d4046','stroke-width':.6}));
+    hammer.append(svgEl('animateTransform',{attributeName:'transform',type:'rotate',values:'-35 4 -22;70 4 -22;-35 4 -22',dur:'.32s',repeatCount:'3',begin:'indefinite','data-at':opts.swingAt||0}));
+    g.append(svgEl('path',{d:'M4,-24 L4,-30',stroke:'#86b06e','stroke-width':2.4,'stroke-linecap':'round'}), hammer);
+    return g;
+  }
+  if (opts.female) g.append(svgEl('path',{d:'M-6,-14 L-5.5,-26 L5.5,-26 L6,-14 Z',fill:opts.color}));
+  g.append(svgEl('rect',{x:-6,y:-26,width:12,height:14,rx:3,fill:opts.color}), svgEl('rect',{x:-6,y:-20.5,width:12,height:2,fill:'#f5f0a0',opacity:.9}));
+  if (opts.female){ g.append(svgEl('ellipse',{cx:-5.2,cy:-28,rx:2.6,ry:4.5,fill:hair}), svgEl('path',{d:'M-4.6,-33 Q-6,-29 -4.6,-25.5 L-3,-27 Z',fill:hair})); }
+  g.append(svgEl('circle',{cx:0,cy:-30.5,r:4.6,fill:skin}));
+  if (!opts.female) g.append(svgEl('path',{d:'M-4.4,-32 Q-4.6,-29.5 -3.4,-28.6 L-3,-31.5 Z',fill:hair}));
+  else g.append(svgEl('path',{d:'M-4.6,-31.5 Q-1,-34.5 4,-32 L4.4,-33 Q0,-36.6 -4.8,-33 Z',fill:hair}));
+  g.append(svgEl('circle',{cx:2.4,cy:-31,r:.7,fill:'#1e1e1e'}), svgEl('path',{d:'M1.4,-28.6 Q2.6,-27.8 3.6,-28.7',stroke:'#7a3b2a','stroke-width':.6,fill:'none'}));
+  g.append(svgEl('path',{d:'M-5.4,-32.4 A5.4,4.8 0 0 1 5.4,-32.4 Z',fill:'#f5c518'}), svgEl('rect',{x:-6.2,y:-33,width:13.5,height:1.7,rx:.8,fill:'#e0ad0a'}));
+  if (opts.carry){
+    g.append(svgEl('path',{d:'M-4,-24 L-4.5,-37 M4,-24 L4,-37',stroke:skin,'stroke-width':2.3,'stroke-linecap':'round'}));
+    const block = opts.carry==='plank' ? svgEl('rect',{x:-11,y:-41,width:22,height:4,rx:1,fill:'#c48a4f',stroke:'#6b4423','stroke-width':.6})
+                                       : svgEl('rect',{x:-7,y:-44,width:14,height:7,rx:1,fill:opts.blockColor||'#e9e4d8',stroke:'#9c917c','stroke-width':.7});
+    g.append(block);
+  } else g.append(svgEl('path',{d:'M-3,-24 L-5,-15 M4,-24 L6,-15',stroke:skin,'stroke-width':2.3,'stroke-linecap':'round'}));
+  return g;
+}
+// A character walks in from (x0,y0) to (x1,y1), works there, and walks back. Returns the SVG group.
+function walker(x0, y0, x1, y1, opts){
+  const dur = opts.dur || 2.4, scale = opts.scale || 1, arrive = .42, leave = .62;
+  const outer = svgEl('g',{transform:`translate(${x0},${y0})`});
+  outer.append(svgEl('animateTransform',{attributeName:'transform',type:'translate',values:`${x0},${y0};${x1},${y1};${x1},${y1};${x0},${y0}`,keyTimes:`0;${arrive};${leave};1`,dur:dur+'s',fill:'freeze',begin:'indefinite','data-at':0}));
+  const goingRight = x1 >= x0;
+  const going = svgEl('g',{transform:`scale(${goingRight?scale:-scale},${scale})`}); going.append(figure({...opts, swingAt: dur*arrive}));
+  const back = svgEl('g',{transform:`scale(${goingRight?-scale:scale},${scale})`,visibility:'hidden'}); back.append(figure({...opts, carry:null}));
+  going.append(svgEl('set',{attributeName:'visibility',to:'hidden',begin:'indefinite','data-at':dur*leave,fill:'freeze'}));
+  back.append(svgEl('set',{attributeName:'visibility',to:'visible',begin:'indefinite','data-at':dur*leave,fill:'freeze'}));
+  outer.append(going, back);
+  outer.append(svgEl('set',{attributeName:'visibility',to:'hidden',begin:'indefinite','data-at':dur,fill:'freeze'}));
+  return outer;
+}
+function swapLayers(oldG, newG, at){
+  oldG.append(svgEl('set',{attributeName:'visibility',to:'hidden',begin:'indefinite','data-at':at,fill:'freeze'}));
+  newG.setAttribute('visibility','hidden'); newG.append(svgEl('set',{attributeName:'visibility',to:'visible',begin:'indefinite','data-at':at,fill:'freeze'}));
+}
+function debris(svg, x, y, at, size){
+  for (let i=0;i<9;i++){
+    const dx = (Math.random()-.5)*size*2.4, dy = size*(2 + Math.random()*2.5);
+    const r = svgEl('rect',{x:x-size/4,y:y,width:size/2*(0.6+Math.random()*.7),height:size/2*(0.5+Math.random()*.6),fill: i%3 ? '#9c917c' : '#6b5d48',visibility:'hidden'});
+    r.append(svgEl('set',{attributeName:'visibility',to:'visible',begin:'indefinite','data-at':at,fill:'freeze'}));
+    r.append(svgEl('animateTransform',{attributeName:'transform',type:'translate',values:`0,0;${dx},${dy}`,dur:'.8s',begin:'indefinite','data-at':at,fill:'freeze'}));
+    r.append(svgEl('animate',{attributeName:'opacity',values:'1;1;0',dur:'.8s',begin:'indefinite','data-at':at,fill:'freeze'}));
+    svg.append(r);
+  }
+  const puff = svgEl('circle',{cx:x,cy:y,r:size*.3,fill:'#d9d2c2',opacity:0});
+  puff.append(svgEl('animate',{attributeName:'r',values:`${size*.3};${size*1.6}`,dur:'.6s',begin:'indefinite','data-at':at,fill:'freeze'}));
+  puff.append(svgEl('animate',{attributeName:'opacity',values:'.8;0',dur:'.6s',begin:'indefinite','data-at':at,fill:'freeze'}));
+  svg.append(puff);
+}
+function startAnims(svg){ setTimeout(()=>{ svg.querySelectorAll('[data-at]').forEach(a=>{ try{ a.beginElementAt(+a.getAttribute('data-at')); }catch(e){} }); }, 30); }
+function charFor(s, id){
+  const p = s.players[id] || {name:'', color:'#2f6fb2'}; const i = Math.max(0, s.order.indexOf(id));
+  return {color:p.color, female:isFemaleName(p.name), skin:SKINS[i % SKINS.length], hair:HAIRS[(i+1) % HAIRS.length]};
+}
+
+/* ---------- Team games (screens) ---------- */
+function drawLandmark(L, parent){
+  parent.setAttribute('stroke','rgba(40,30,20,.28)'); parent.setAttribute('stroke-width','.4'); parent.setAttribute('stroke-linejoin','round');
+  for (const spec of L.s){
+    let col = L.c, str = spec;
+    if (str[0]==='#'){ const k = str.indexOf(' '); col = str.slice(0,k); str = str.slice(k+1); }
+    const kind = str[0], v = str.slice(2).trim();
+    if (kind==='q'){ parent.append(svgEl('path',{d:v, fill:col})); continue; }
+    const n = v.split(/\s+/).map(Number);
+    if (kind==='p') parent.append(svgEl('polygon',{points:v, fill:col}));
+    else if (kind==='r') parent.append(svgEl('rect',{x:n[0],y:n[1],width:n[2],height:n[3],fill:col}));
+    else if (kind==='c') parent.append(svgEl('circle',{cx:n[0],cy:n[1],r:n[2],fill:col}));
+    else if (kind==='e') parent.append(svgEl('ellipse',{cx:n[0],cy:n[1],rx:n[2],ry:n[3],fill:col}));
+    else if (kind==='d') parent.append(svgEl('path',{d:`M${n[0]-n[2]},${n[1]} A${n[2]},${n[3]} 0 0 1 ${n[0]+n[2]},${n[1]} Z`, fill:col}));
+    else if (kind==='l') parent.append(svgEl('line',{x1:n[0],y1:n[1],x2:n[2],y2:n[3],stroke:col,'stroke-width':n[4]||1,'stroke-linecap':'round'}));
+  }
+}
+function mysteryScene(co, fresh, done, s, prev){
+  const L = LANDMARKS[co.lm]; const f = done ? 1 : Math.min(1, co.prog/co.goal);
+  const act = fresh && prev && !done && !fresh.guess ? fresh : null;
+  const oldF = act ? Math.min(1, prev.prog/co.goal) : f, T = act && act.ok ? 1.0 : 1.15;
+  const svg = svgEl('svg',{viewBox:'0 0 100 100', class:'co-scene', style:'max-height:46vh'});
+  const cid = 'mclip'+Math.random().toString(36).slice(2,7);
+  svg.append(svgEl('defs',{}, svgEl('linearGradient',{id:cid+'s',x1:0,y1:0,x2:0,y2:1}, svgEl('stop',{offset:0,'stop-color':'#9fd3f2'}), svgEl('stop',{offset:1,'stop-color':'#eef7fc'})),
+    svgEl('clipPath',{id:cid}, (()=>{ const r = svgEl('rect',{x:-10,y:92 - oldF*94,width:120,height:110});
+      if (oldF !== f) r.append(svgEl('animate',{attributeName:'y',from:92 - oldF*94,to:92 - f*94,dur:'.35s',begin:'indefinite','data-at':T,fill:'freeze'})); return r; })())));
+  svg.append(svgEl('rect',{x:0,y:0,width:100,height:100,fill:`url(#${cid}s)`}));
+  for (let i=1;i<10;i++){ svg.append(svgEl('line',{x1:i*10,y1:0,x2:i*10,y2:92,stroke:'#ffffff','stroke-width':.25,opacity:.7})); svg.append(svgEl('line',{x1:0,y1:i*10,x2:100,y2:i*10,stroke:'#ffffff','stroke-width':.25,opacity:.7})); }
+  const g = svgEl('g',{'clip-path':`url(#${cid})`});
+  const inner = svgEl('g', L.rot ? {transform:`rotate(${L.rot} 50 92)`} : {}); drawLandmark(L, inner); g.append(inner); svg.append(g);
+  svg.append(svgEl('rect',{x:0,y:92,width:100,height:8,fill:'#8c9a6a'}));
+  if (!done && f < 1){
+    const y = 92 - f*94;
+    svg.append(svgEl('line',{x1:2,y1:y,x2:98,y2:y,stroke:'#e0a030','stroke-width':.8,'stroke-dasharray':'2 1.5'}));
+    // little crane
+    svg.append(svgEl('line',{x1:94,y1:92,x2:94,y2:Math.max(6,y-8),stroke:'#e0a030','stroke-width':1.2}));
+    svg.append(svgEl('line',{x1:70,y1:Math.max(6,y-8),x2:98,y2:Math.max(6,y-8),stroke:'#e0a030','stroke-width':1.2}));
+    svg.append(svgEl('line',{x1:76,y1:Math.max(6,y-8),x2:76,y2:Math.max(8,y-3),stroke:'#555','stroke-width':.4}));
+  }
+  if (act && s){
+    if (act.ok) svg.append(walker(-12, 92, 36, 92, {...charFor(s, act.by), carry:'stone', blockColor:L.c, scale:.34}));
+    else { svg.append(walker(114, 92, 64, 92, {mean:true, scale:.36})); if (act.lost) debris(svg, 52, 92 - oldF*94, T, 5); }
+    startAnims(svg);
+  }
+  if (act && !act.ok) svg.append(svgEl('text',{x:50,y:12,'text-anchor':'middle','font-size':6,'font-weight':700,fill:'#b03a2e',class:'co-pop'}, act.lost ? 'Smash! −1 piece' : 'Smash!'));
+  else if (fresh && fresh.guess) svg.append(svgEl('text',{x:50,y:12,'text-anchor':'middle','font-size':6,'font-weight':700,fill:'#b03a2e',class:'co-pop'}, co.total ? 'Not that one! −10 seconds' : 'Not that one!'));
+  else if (fresh && fresh.ok && !done) svg.append(svgEl('text',{x:50,y:12,'text-anchor':'middle','font-size':6,'font-weight':700,fill:'#1f5f3a',class:'co-pop'}, '+1 piece'));
+  if (done) svg.append(svgEl('text',{x:50,y:98,'text-anchor':'middle','font-size':4.5,'font-weight':700,fill:'#fff'}, L.n));
+  return svg;
+}
+// After the guess: a real photo and a short history from Wikipedia (loaded live; shown as plain text).
+const wikiCache = {};
+function landmarkReveal(L){
+  const box = h('div',{class:'card lm-reveal'}, h('p',{class:'muted',style:'margin:0'},'Loading a photo of '+L.n+'…'));
+  const title = LANDMARK_WIKI[L.n]; if (!title) { box.replaceChildren(); return box; }
+  const show = d => {
+    if (!d){ box.replaceChildren(h('p',{class:'muted',style:'margin:0'},'Couldn’t load the photo right now (no internet connection?).')); return; }
+    const kids = [];
+    let img = d.thumbnail && d.thumbnail.source || '';
+    if (/^https:\/\/upload\.wikimedia\.org\//.test(img)){
+      img = img.replace(/\/(\d+)px-/, '/640px-');
+      const im = h('img',{src:img, alt:L.n, loading:'lazy', referrerpolicy:'no-referrer'});
+      im.addEventListener('error', ()=>{ if (im.src !== d.thumbnail.source) im.src = d.thumbnail.source; else im.remove(); });
+      kids.push(im);
+    }
+    kids.push(h('h3',{style:'margin:10px 0 4px'}, L.n), h('div',{class:'muted',style:'font-size:13px;margin-bottom:6px'}, L.w));
+    let text = String(d.extract||''); if (text.length > 700){ text = text.slice(0, 700); text = text.slice(0, text.lastIndexOf('. ')+1) || text+'…'; }
+    kids.push(h('p',{style:'margin:0 0 8px;line-height:1.5'}, text));
+    const page = d.content_urls && d.content_urls.desktop && d.content_urls.desktop.page;
+    if (typeof page==='string' && page.startsWith('https://en.wikipedia.org/')) kids.push(h('a',{href:page, target:'_blank', rel:'noopener noreferrer', style:'font-size:13px;color:var(--gold)'},'Read more on Wikipedia ›'));
+    kids.push(h('div',{class:'muted',style:'font-size:11px;margin-top:6px'},'Photo and text: Wikipedia / Wikimedia Commons'));
+    box.replaceChildren(...kids);
+  };
+  if (title in wikiCache){ show(wikiCache[title]); return box; }
+  fetch('https://en.wikipedia.org/api/rest_v1/page/summary/'+encodeURIComponent(title), {headers:{accept:'application/json'}})
+    .then(r => r.ok ? r.json() : null).then(d => { wikiCache[title] = d && typeof d==='object' ? d : null; show(wikiCache[title]); })
+    .catch(()=> show(null));
+  return box;
+}
+function mysteryGuess(co){
+  if (co.won!=null) return null;
+  const open = MP.guessOpen;
+  const btn = h('button',{class:'btn outline',style:'width:100%;margin-bottom:8px',onclick:()=>{ MP.guessOpen = !MP.guessOpen; renderGame(MP.view); }}, open ? 'Hide guesses' : 'Guess the landmark');
+  if (!open) return btn;
+  return h('div',null, btn, h('div',{class:'opts',style:'margin-bottom:10px'}, ...co.options.map(i=>h('button',{class:'btn opt'+(co.wrong.includes(i)?' wrong':''), disabled: co.wrong.includes(i),
+    onclick:()=>{ MP.guessOpen = false; hostAction({type:'mguess', idx:i}); }}, LANDMARKS[i].n))),
+    co.total ? h('p',{class:'muted center',style:'font-size:13px;margin-top:0'},'A wrong guess costs 10 seconds.') : null);
+}
+function teamTimer(co){
+  const el = h('span',{class:'timer co-timer'}); if (!co.remaining) return null;
+  const end = Date.now() + co.remaining;
+  const upd = ()=>{ const r = Math.max(0, end-Date.now()); el.textContent = Math.floor(r/60000)+':'+String(Math.floor(r/1000)%60).padStart(2,'0'); el.classList.toggle('low', r < 15000); };
+  upd(); MP.tick = setInterval(upd, 250); return el;
+}
+function coQuestion(s, kindWord){
+  const q = s.myQ; if (!q) return null;
+  if (q.last && !q.last.ok && MP.coSeen!==q.n){ MP.coSeen = q.n; MP.coLock = Date.now()+1200; }
+  const locked = (MP.coLock||0) > Date.now();
+  const opts = q.options.map(o=>h('button',{class:'btn opt', disabled:locked, onclick:e=>{ if ((MP.coLock||0)>Date.now()) return; e.currentTarget.parentNode.querySelectorAll('button').forEach(b=>b.disabled=true); hostAction({type:'co', n:q.n, choice:o}); }}, txt(o)));
+  if (locked) setTimeout(()=>opts.forEach(b=>b.disabled=false), MP.coLock-Date.now());
+  return h('div',null, h('div',{class:'card q',style:'min-height:76px;padding:12px 10px'}, txt(q.prompt)), h('div',{class:'opts'}, ...opts),
+    q.last ? h('div',{class:'feedback '+(q.last.ok?'ok':'no')}, q.last.ok ? 'Correct! '+kindWord : 'Not quite: '+q.last.a) : null);
+}
+const svgEl = (tag, attrs, ...kids) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in attrs) e.setAttribute(k, attrs[k]); kids.forEach(c=>e.append(c)); return e; };
+function renderCo(s, title, back){
+  const co = s.co; const prev = MP.coPrev && MP.coPrev.kind===co.kind ? MP.coPrev : null; MP.coPrev = co;
+  const fresh = co.ev && (!prev || !prev.ev || prev.ev.seq !== co.ev.seq) ? co.ev : null;
+  let scene, status, below;
+  if (co.kind==='bridge'){ scene = bridgeScene(co, s, fresh, prev); status = co.prog+' of '+co.goal+' planks'; below = coQuestion(s, '+1 plank'); }
+  if (co.kind==='temple'){ scene = templeScene(co, fresh, s, prev); status = co.prog+' of '+co.goal+' stones'; below = coQuestion(s, '+1 stone'); }
+  if (co.kind==='boss'){ scene = bossScene(co, fresh); status = 'Golem health '+co.hp+' / '+co.max; below = coQuestion(s, fresh && fresh.combo && fresh.ok ? 'Combo hit!' : 'Hit!'); }
+  if (co.kind==='mystery'){ scene = mysteryScene(co, fresh, s.phase==='final', s, prev); status = Math.round(100*co.prog/co.goal)+'% built'; below = h('div',null, mysteryGuess(co), co.prog >= co.goal ? h('p',{class:'center',style:'font-weight:700'},'Fully built! Now make your guess.') : coQuestion(s, '+1 piece')); }
+  if (co.kind==='escape'){ scene = escapeScene(co); status = 'Lock '+Math.min(co.locks, Math.floor(co.prog/co.per)+1)+' of '+co.locks; below = escapePanel(s); }
+  if (s.phase==='final'){
+    const L = co.kind==='mystery' ? LANDMARKS[co.lm] : null;
+    const msg = co.won ? {bridge:'The bridge is finished!', temple:'The temple is complete!', boss:'The Grammar Golem is defeated!', escape:'You escaped!',
+                          mystery: L ? 'It was '+L.n+' ('+L.w+'). '+(s.players[co.guesser] ? s.players[co.guesser].name+' guessed it' : 'Guessed')+' at '+co.guessedAt+'% built.' : ''}[co.kind]
+                       : {bridge:'The flood came first.', temple:'The sun set before the temple was done.', boss:'The Golem won this time.', escape:'Time ran out.',
+                          mystery: L ? 'Time ran out. It was '+L.n+' ('+L.w+').' : ''}[co.kind];
+    below = h('div',null, h('div',{class:'card center'}, h('div',{class:'big',style:'font-size:26px'}, co.won ? 'Team win!' : 'So close'), h('div',{class:'muted'}, msg)),
+      L ? landmarkReveal(L) : null,
+      h('h2',null,'Right answers'), scoreboard(s), h('div',{class:'spacer'}),
+      h('button',{class:'btn gold',style:'width:100%',onclick:()=>hostAction({type:'toroom'})},'Back to the room'));
+  }
+  const pbar = h('div',{class:'bar',style:'margin:6px 0 10px'}, h('i',{style:'width:'+Math.min(100, Math.round(100*co.prog/(co.kind==='boss'?co.max:co.goal)))+'%'}));
+  screen(title, back,
+    h('div',{class:'row',style:'justify-content:space-between'}, h('span',{class:'muted',style:'font-size:14px'}, status), s.phase==='final' ? null : teamTimer(co)),
+    pbar, scene, below);
+}
+function bridgeScene(co, s, fresh, prev){
+  const W = 360, H = 190, gapL = 70, gapR = 290, span = gapR - gapL, deckY = 70;
+  const svg = svgEl('svg',{viewBox:`0 0 ${W} ${H}`, class:'co-scene'});
+  svg.append(svgEl('defs',{}, svgEl('linearGradient',{id:'bsky',x1:0,y1:0,x2:0,y2:1}, svgEl('stop',{offset:0,'stop-color':'#8fd0f5'}), svgEl('stop',{offset:1,'stop-color':'#e9f6fd'})),
+    svgEl('linearGradient',{id:'bwater',x1:0,y1:0,x2:0,y2:1}, svgEl('stop',{offset:0,'stop-color':'#3b8fd1'}), svgEl('stop',{offset:1,'stop-color':'#1d5a91'}))));
+  svg.append(svgEl('rect',{x:0,y:0,width:W,height:H,fill:'url(#bsky)'}));
+  svg.append(svgEl('path',{d:'M0,60 L40,40 L80,55 L130,30 L180,52 L230,28 L280,50 L330,35 L360,48 L360,190 L0,190Z',fill:'#b9c9d6',opacity:.6}));
+  // water rises with time
+  const frac = co.total ? 1 - co.remaining/co.total : 0;
+  const water = svgEl('rect',{x:0,y:H - 20 - frac*(H-20-deckY-8),width:W,height:H,fill:'url(#bwater)',class:'co-water'});
+  svg.append(water);
+  if (co.total && co.won==null){ const end = Date.now()+co.remaining; const step = ()=>{ if (!document.body.contains(water)) return; const f = 1 - Math.max(0,end-Date.now())/co.total; water.setAttribute('y', H - 20 - f*(H-20-deckY-8)); requestAnimationFrame(step); }; requestAnimationFrame(step); }
+  // cliffs
+  svg.append(svgEl('path',{d:`M0,${deckY} L${gapL},${deckY} L${gapL-6},${deckY+30} L${gapL-14},${H} L0,${H}Z`,fill:'#8a6a45'}));
+  svg.append(svgEl('path',{d:`M${W},${deckY} L${gapR},${deckY} L${gapR+6},${deckY+30} L${gapR+14},${H} L${W},${H}Z`,fill:'#8a6a45'}));
+  svg.append(svgEl('rect',{x:0,y:deckY-6,width:gapL,height:7,fill:'#5d9b45'})); svg.append(svgEl('rect',{x:gapR,y:deckY-6,width:W-gapR,height:7,fill:'#5d9b45'}));
+  // planks (old and new layers, swapped when the builder or wrecker gets there)
+  const pw = span / co.goal;
+  const L = co.planks[0], Rn = co.planks[1];
+  const act = fresh && prev && prev.planks ? fresh : null;
+  const oL = act ? prev.planks[0] : L, oR = act ? prev.planks[1] : Rn, T = act && act.ok ? 1.0 : 1.15;
+  const drawPlanks = (g, nl, nr) => {
+    for (let i=0;i<nl;i++) g.append(svgEl('rect',{x:gapL+i*pw+0.5,y:deckY-5,width:Math.max(1,pw-1),height:8,rx:1,fill:i%2?'#b07a43':'#c48a4f',stroke:'#6b4423','stroke-width':.6}));
+    for (let i=0;i<nr;i++) g.append(svgEl('rect',{x:gapR-(i+1)*pw+0.5,y:deckY-5,width:Math.max(1,pw-1),height:8,rx:1,fill:i%2?'#b07a43':'#c48a4f',stroke:'#6b4423','stroke-width':.6}));
+  };
+  const pNew = svgEl('g',{}); drawPlanks(pNew, L, Rn);
+  if (act && (oL!==L || oR!==Rn)){ const pOld = svgEl('g',{}); drawPlanks(pOld, oL, oR); swapLayers(pOld, pNew, T); svg.append(pOld); }
+  svg.append(pNew);
+  // rope rails
+  const lEnd = gapL + L*pw, rEnd = gapR - Rn*pw;
+  svg.append(svgEl('path',{d:`M${gapL},${deckY-18} Q${(gapL+lEnd)/2},${deckY-10} ${lEnd},${deckY-14}`,stroke:'#6b4423','stroke-width':1.5,fill:'none'}));
+  svg.append(svgEl('path',{d:`M${gapR},${deckY-18} Q${(gapR+rEnd)/2},${deckY-10} ${rEnd},${deckY-14}`,stroke:'#6b4423','stroke-width':1.5,fill:'none'}));
+  svg.append(svgEl('rect',{x:gapL-3,y:deckY-22,width:4,height:18,fill:'#6b4423'})); svg.append(svgEl('rect',{x:gapR-1,y:deckY-22,width:4,height:18,fill:'#6b4423'}));
+  // builders
+  const ids = s.order.filter(id=>!s.players[id].left);
+  [0,1].forEach(side=>{ const who = ids.filter(id=>co.side && co.side[id]===side); who.forEach((id,k)=>{ const x = side===0 ? 16+k*14 : W-16-k*14;
+    const fg = svgEl('g',{transform:`translate(${x},${deckY-5}) scale(${side===0?.6:-.6},.6)`}); fg.append(figure({...charFor(s, id), still:true})); svg.append(fg); }); });
+  if (act){
+    const side = co.side && co.side[act.by] != null ? co.side[act.by] : 0;
+    const endOld = side===0 ? gapL + oL*pw : gapR - oR*pw;
+    if (act.ok){
+      const tx = side===0 ? Math.max(gapL-14, endOld - 6) : Math.min(gapR+14, endOld + 6);
+      svg.append(walker(side===0 ? -14 : W+14, deckY-5, tx, deckY-5, {...charFor(s, act.by), carry:'plank', scale:.72}));
+    } else {
+      const tx = side===0 ? Math.max(gapL-12, endOld - 8) : Math.min(gapR+12, endOld + 8);
+      svg.append(walker(side===0 ? -16 : W+16, deckY-5, tx, deckY-5, {mean:true, scale:.78}));
+      if (act.lost){
+        const px = side===0 ? endOld - pw : endOld;
+        const fall = svgEl('rect',{x:px,y:deckY-5,width:Math.max(1,pw-1),height:8,rx:1,fill:'#c48a4f',stroke:'#6b4423','stroke-width':.6,visibility:'hidden'});
+        fall.append(svgEl('set',{attributeName:'visibility',to:'visible',begin:'indefinite','data-at':T,fill:'freeze'}));
+        fall.append(svgEl('animateTransform',{attributeName:'transform',type:'translate',values:`0,0;${side===0?8:-8},${H-deckY}`,dur:'.9s',begin:'indefinite','data-at':T,fill:'freeze'}));
+        svg.append(fall); debris(svg, px + pw/2, deckY, T, 6);
+      }
+    }
+    startAnims(svg);
+  }
+  if (fresh && fresh.lost){ svg.append(svgEl('text',{x:W/2,y:deckY+40,'text-anchor':'middle','font-size':14,'font-weight':700,fill:'#fff',class:'co-pop'}, 'A plank fell!')); }
+  return svg;
+}
+function templeScene(co, fresh, s, prev){
+  const W = 360, H = 200, f = Math.min(1, co.prog / co.goal);
+  const svg = svgEl('svg',{viewBox:`0 0 ${W} ${H}`, class:'co-scene'});
+  const sun = co.total ? Math.max(0, co.remaining/co.total) : 1;
+  svg.append(svgEl('defs',{}, svgEl('linearGradient',{id:'tsky',x1:0,y1:0,x2:0,y2:1}, svgEl('stop',{offset:0,'stop-color': sun>0.3?'#7cc4ef':'#e9895a'}), svgEl('stop',{offset:1,'stop-color': sun>0.3?'#f3e6c4':'#f6c58a'})),
+    svgEl('linearGradient',{id:'marble',x1:0,y1:0,x2:1,y2:0}, svgEl('stop',{offset:0,'stop-color':'#e9e4d8'}), svgEl('stop',{offset:.5,'stop-color':'#fbf9f3'}), svgEl('stop',{offset:1,'stop-color':'#d6cfbf'}))));
+  svg.append(svgEl('rect',{x:0,y:0,width:W,height:H,fill:'url(#tsky)'}));
+  svg.append(svgEl('circle',{cx:300,cy:30 + (1-sun)*130,r:16,fill:'#ffd76a',opacity:.9}));
+  svg.append(svgEl('path',{d:'M0,160 Q90,140 180,155 T360,150 L360,200 L0,200Z',fill:'#b8a26a'}));
+  svg.append(svgEl('rect',{x:0,y:175,width:W,height:25,fill:'#9b8752'}));
+  const act = fresh && prev ? fresh : null;
+  const oldF = act ? Math.min(1, prev.prog/co.goal) : f, T = act && act.ok ? 1.0 : 1.15;
+  const layerNew = svgEl('g',{}); drawTemple(layerNew, f);
+  if (act && oldF !== f){ const layerOld = svgEl('g',{}); drawTemple(layerOld, oldF); swapLayers(layerOld, layerNew, T); svg.append(layerOld); }
+  svg.append(layerNew);
+  if (act && s){
+    if (act.ok) svg.append(walker(-24, 176, 150, 176, {...charFor(s, act.by), carry:'stone', scale:1}));
+    else { svg.append(walker(384, 176, 214, 176, {mean:true, scale:1.05})); if (act.lost) debris(svg, 180, 168 - oldF*120, T, 12); }
+    startAnims(svg);
+  }
+  if (fresh && fresh.lost) svg.append(svgEl('text',{x:W/2,y:40,'text-anchor':'middle','font-size':15,'font-weight':700,fill:'#7a2e1f',class:'co-pop'}, 'Crack! A stone broke'));
+  else if (fresh && fresh.ok) svg.append(svgEl('text',{x:W/2,y:40,'text-anchor':'middle','font-size':15,'font-weight':700,fill:'#1f5f3a',class:'co-pop'}, '+1 stone'));
+  else if (fresh) svg.append(svgEl('text',{x:W/2,y:40,'text-anchor':'middle','font-size':15,'font-weight':700,fill:'#7a2e1f',class:'co-pop'}, 'Smash!'));
+  return svg;
+}
+function drawTemple(svg, f){
+  const seg = (a,b) => Math.max(0, Math.min(1, (f - a) / (b - a)));
+  // steps (0 → 0.3)
+  [[60,170,240],[70,160,220],[80,150,200]].forEach(([x,y,w],i)=>{ const k = seg(i*0.1, (i+1)*0.1); if (k<=0) return;
+    svg.append(svgEl('rect',{x, y, width:w*k, height:10, fill:'url(#marble)', stroke:'#bfb6a2','stroke-width':.8})); });
+  // columns (0.3 → 0.8)
+  const colH = 72;
+  for (let c=0;c<6;c++){ const k = seg(0.3 + c*0.5/6, 0.3 + (c+1)*0.5/6); if (k<=0) continue;
+    const x = 92 + c*33, h = colH*k;
+    svg.append(svgEl('rect',{x, y:150-h, width:16, height:h, fill:'url(#marble)', stroke:'#bfb6a2','stroke-width':.8}));
+    for (let g=1; g<4; g++) svg.append(svgEl('line',{x1:x+g*4, y1:150-h+2, x2:x+g*4, y2:148, stroke:'#cfc7b5','stroke-width':.7}));
+    if (k>=1) svg.append(svgEl('rect',{x:x-3, y:150-colH-5, width:22, height:5, fill:'#efe9dc', stroke:'#bfb6a2','stroke-width':.8})); }
+  // architrave (0.8 → 0.9) and roof (0.9 → 1)
+  const a = seg(0.8, 0.9); if (a>0) svg.append(svgEl('rect',{x:82, y:150-colH-17, width:196*a, height:12, fill:'url(#marble)', stroke:'#bfb6a2','stroke-width':.8}));
+  const r = seg(0.9, 1); if (r>0){ const top = 150-colH-17; svg.append(svgEl('path',{d:`M76,${top} L284,${top} L180,${top - 34*r} Z`, fill:'url(#marble)', stroke:'#bfb6a2','stroke-width':.8})); }
+}
+function bossScene(co, fresh){
+  const W = 360, H = 200;
+  const svg = svgEl('svg',{viewBox:`0 0 ${W} ${H}`, class:'co-scene'});
+  svg.append(svgEl('defs',{}, svgEl('radialGradient',{id:'cave',cx:.5,cy:.4,r:.8}, svgEl('stop',{offset:0,'stop-color':'#4b3f6b'}), svgEl('stop',{offset:1,'stop-color':'#15111f'})),
+    svgEl('linearGradient',{id:'rock',x1:0,y1:0,x2:0,y2:1}, svgEl('stop',{offset:0,'stop-color':'#9a94a6'}), svgEl('stop',{offset:1,'stop-color':'#5a5468'}))));
+  svg.append(svgEl('rect',{x:0,y:0,width:W,height:H,fill:'url(#cave)'}));
+  svg.append(svgEl('ellipse',{cx:180,cy:186,rx:110,ry:10,fill:'#000',opacity:.35}));
+  const g = svgEl('g',{class: fresh && fresh.ok ? 'co-hit' : (fresh && !fresh.ok ? 'co-attack' : '')});
+  // golem body
+  g.append(svgEl('path',{d:'M120,180 L130,120 Q120,80 150,62 L210,62 Q240,80 230,120 L240,180 L205,180 L200,150 L160,150 L155,180Z',fill:'url(#rock)',stroke:'#3d3849','stroke-width':2}));
+  g.append(svgEl('path',{d:'M130,100 L96,128 L104,150 L136,124Z',fill:'url(#rock)',stroke:'#3d3849','stroke-width':2}));
+  g.append(svgEl('path',{d:'M230,100 L264,128 L256,150 L224,124Z',fill:'url(#rock)',stroke:'#3d3849','stroke-width':2}));
+  g.append(svgEl('path',{d:'M150,40 L210,40 L216,72 L144,72Z',fill:'url(#rock)',stroke:'#3d3849','stroke-width':2}));
+  g.append(svgEl('rect',{x:158,y:52,width:12,height:6,rx:2,fill: co.hp>0 ? '#ffb347' : '#555'})); g.append(svgEl('rect',{x:190,y:52,width:12,height:6,rx:2,fill: co.hp>0 ? '#ffb347' : '#555'}));
+  g.append(svgEl('path',{d:'M150,95 L165,105 M200,90 L188,112 M140,135 L152,140',stroke:'#3d3849','stroke-width':2,fill:'none'}));
+  g.append(svgEl('text',{x:180,y:128,'text-anchor':'middle','font-size':18,'font-family':'serif',fill:'#e7d9a8',opacity:.8}, 'Ω'));
+  svg.append(g);
+  // health bar
+  const hpw = 200 * co.hp / co.max;
+  svg.append(svgEl('rect',{x:80,y:12,width:200,height:10,rx:5,fill:'#2a2238',stroke:'#000','stroke-width':1}));
+  svg.append(svgEl('rect',{x:80,y:12,width:hpw,height:10,rx:5,fill: co.hp/co.max > .3 ? '#e2574c' : '#ff8a3c'}));
+  if (fresh && fresh.ok) svg.append(svgEl('text',{x:210,y:60,'font-size':fresh.combo?24:20,'font-weight':800,fill:fresh.combo?'#ffd76a':'#fff',class:'co-pop'}, '-'+fresh.dmg + (fresh.combo?' COMBO':'')));
+  if (fresh && !fresh.ok) svg.append(svgEl('text',{x:180,y:110,'text-anchor':'middle','font-size':20,'font-weight':800,fill:'#ff6b6b',class:'co-pop'}, 'SMASH! −1 heart'));
+  // hearts
+  for (let i=0;i<5;i++) svg.append(svgEl('text',{x:14+i*20,y:192,'font-size':16,fill: i<co.hearts ? '#ff5a6e' : '#4a3d55'}, '♥'));
+  return svg;
+}
+function escapeScene(co){
+  const W = 360, H = 170;
+  const svg = svgEl('svg',{viewBox:`0 0 ${W} ${H}`, class:'co-scene'});
+  svg.append(svgEl('rect',{x:0,y:0,width:W,height:H,fill:'#2b2621'}));
+  for (let i=0;i<9;i++) svg.append(svgEl('rect',{x:i*42-10,y:0,width:40,height:H,fill:i%2?'#332d27':'#2e2924'}));
+  const open = co.won===true;
+  svg.append(svgEl('rect',{x:110,y:14,width:140,height:150,rx:6,fill:'#1a1512'}));
+  if (open) svg.append(svgEl('rect',{x:116,y:20,width:128,height:144,fill:'#fff3c4',class:'co-pop'}));
+  svg.append(svgEl('rect',{x:116,y:20,width: open ? 24 : 128,height:144,rx:3,fill:'#7a4a28',stroke:'#4a2c17','stroke-width':2}));
+  if (!open){ for (let p=0;p<3;p++) svg.append(svgEl('rect',{x:126,y:30+p*44,width:108,height:36,rx:2,fill:'none',stroke:'#5d3920','stroke-width':2})); }
+  const done = Math.floor(co.prog / co.per);
+  for (let i=0;i<co.locks;i++){
+    const y = 34 + i*26, unlocked = i < done, x = open ? 150 : 222;
+    if (open) continue;
+    svg.append(svgEl('path',{d: unlocked ? `M${x-5},${y} v-6 a5,5 0 0 1 10,0` : `M${x-5},${y} v-5 a5,5 0 0 1 10,0 v5`, stroke: unlocked?'#8fd19e':'#c9ad5a','stroke-width':2.5,fill:'none', transform: unlocked ? `translate(-4,-3) rotate(-25 ${x} ${y})` : ''}));
+    svg.append(svgEl('rect',{x:x-8,y:y,width:16,height:13,rx:2,fill: unlocked?'#3f8f55':'#c9ad5a'}));
+    if (i===done){ const inLock = co.prog % co.per; for (let d=0; d<co.per; d++) svg.append(svgEl('circle',{cx:x-30-d*9,cy:y+7,r:3,fill: d<inLock ? '#ffd76a' : '#5a4a38'})); }
+  }
+  return svg;
+}
+function escapePanel(s){
+  const E = s.co.esc; if (!E) return null;
+  const name = id => s.players[id] ? s.players[id].name : '?';
+  const solo = E.reader===E.picker;
+  const last = s.co.lastEsc ? h('div',{class:'feedback '+(s.co.lastEsc.ok?'ok':'no')}, s.co.lastEsc.ok ? 'Click! That was right.' : 'Wrong: it was '+s.co.lastEsc.a+'.'+(s.co.total ? ' You lost 15 seconds.' : '')) : null;
+  const parts = [];
+  if (!solo) parts.push(h('p',{class:'center muted',style:'margin:2px 0 8px'}, txt(name(E.reader)+' reads · '+name(E.picker)+' picks. Talk to each other!')));
+  if (E.prompt!=null){ parts.push(h('div',{class:'card q',style:'min-height:70px;padding:12px 10px'}, txt(E.prompt)));
+    if (!solo) parts.push(h('p',{class:'center',style:'font-weight:600'}, 'Tell '+name(E.picker)+' what this says. Only you can see it.')); }
+  if (E.options){ if (!solo) parts.push(h('p',{class:'center',style:'font-weight:600'}, 'Listen to '+name(E.reader)+', then pick the match. Only you can see these.'));
+    parts.push(h('div',{class:'opts'}, ...E.options.map(o=>h('button',{class:'btn opt',onclick:e=>{ e.currentTarget.parentNode.querySelectorAll('button').forEach(b=>b.disabled=true); hostAction({type:'esc', n:E.n, choice:o}); }}, txt(o))))); }
+  if (E.prompt==null && !E.options) parts.push(h('p',{class:'center muted'}, 'Watch the door: '+name(E.reader)+' and '+name(E.picker)+' are on this lock.'));
+  return h('div',null, ...parts, last);
+}
 
 /* ---------- Grand Prix view ---------- */
 function carSVG(color, num, uid){
@@ -1454,10 +2183,8 @@ function renderGP(s, title, back){
   if (s.phase==='final'){
     V.track.classList.add('stopped');
     if (!V.track.querySelector('.gp-banner')) V.track.append(h('div',{class:'gp-banner'}, '🏁 ' + (s.gp.winner && s.players[s.gp.winner] ? s.players[s.gp.winner].name + ' wins!' : 'Finished')));
-    const isHost = MP.isHost;
     V.panel.replaceChildren(h('div',{class:'card center'}, h('div',{class:'muted'},'Winner'), h('div',{class:'big'}, s.gp.winner && s.players[s.gp.winner] ? txt(s.players[s.gp.winner].name) : '—'), h('div',{class:'muted'},'First across the finish line')),
-      isHost ? h('div',{class:'row'}, h('button',{class:'btn gold',onclick:()=>{ MP.G.phase='lobby'; MP.gpv=null; broadcast(); }},'Play again'), h('button',{class:'btn',onclick:leaveGame},'End game'))
-             : h('div',{class:'row'}, h('p',{class:'muted'},'Waiting for the host…'), h('button',{class:'btn',onclick:leaveGame},'Leave')));
+      h('button',{class:'btn gold',style:'width:100%',onclick:()=>hostAction({type:'toroom'})},'Back to the room'));
     return;
   }
   // question panel
