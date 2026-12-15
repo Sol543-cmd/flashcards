@@ -48,6 +48,7 @@ h2{font-size:13px;font-weight:600;color:var(--muted);margin:20px 2px 6px}
 .net-status{font-size:13px;font-weight:600;color:var(--ok);margin-top:6px}
 .net-status[data-st="offline"]{color:var(--bad)} .net-status[data-st="connecting"]{color:var(--muted)}
 .lm-reveal img{display:block;width:100%;max-height:52vh;object-fit:cover;border-radius:12px;background:var(--soft)}
+.card.q.wait{font-size:18px;color:var(--gold);font-weight:600}
 .decklist{display:flex;flex-direction:column;gap:2px;max-height:280px;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:4px 10px}
 .deckpick{display:flex;align-items:center;gap:10px;padding:9px 0;margin:0;color:var(--ink);font-size:15px;border-bottom:1px solid var(--line);cursor:pointer}
 .deckpick:last-child{border-bottom:0}
@@ -263,7 +264,7 @@ function screen(title, onBack, ...body){
 /* ---------- decks & progress ---------- */
 // Built-in decks carry a version. When it goes up, the old built-in decks are swapped for the new ones; imported decks are kept.
 const BUILTIN_VERSION = 3;
-const APP_VERSION = '7 (builders)';
+const APP_VERSION = '8 (taking turns)';
 const OLD_BUILTIN_NAMES = ['Greek: Alphabet','Greek: εἰμί','Greek: Secondary Endings (Aorist)','Greek: Square of Stops','Greek: Noun & Article Endings','Greek: Personal Pronouns'];
 const makeBuiltins = () => BUILTIN_DECKS.map(d => ({id:uid(), name:d.name, builtin:true, cards:d.cards.map(c=>({t:c[0], d:c[1]}))}));
 let decks = store.get('fa_decks', null);
@@ -1496,6 +1497,44 @@ const LANDMARKS = [
  {n:'Alamo', w:'San Antonio, USA', c:'#d8cbb0', s:['p 20 92 20 52 38 52 42 40 50 34 58 40 62 52 80 52 80 92','#8a7d62 p 44 92 44 66 50 60 56 66 56 92','#8a7d62 r 28 58 6 8','#8a7d62 r 66 58 6 8']}
 ];
 
+
+// extra details that make the landmarks look more real (windows, beams, lattice, facets)
+const LANDMARK_DETAILS = {
+ 'Eiffel Tower':['#5a4430 l 32 90 45 58 .5','#5a4430 l 42 90 37 72 .5','#5a4430 l 68 90 55 58 .5','#5a4430 l 58 90 63 72 .5','#5a4430 l 45 50 48 24 .4','#5a4430 l 55 50 52 24 .4','#5a4430 l 45 47 55 37 .35','#5a4430 l 55 47 45 37 .35','#5a4430 l 47 30 53 24 .3','#5a4430 l 53 30 47 24 .3','#5a4430 l 36 80 64 80 .4'],
+ 'Empire State Building':['#8b8578 w 31 62 38 28 10 7','#8b8578 w 37 42 26 17 7 5','#8b8578 w 42 28 16 11 4 3','#d9d4c8 l 50 60 50 92 .5'],
+ 'Burj Khalifa':['#ffffff66 l 38 70 62 70 .5','#ffffff66 l 41 52 59 52 .5','#ffffff66 l 43.5 36 56.5 36 .5','#ffffff66 l 45.5 22 54.5 22 .4','#7f93a6 l 50 8 50 92 .4','#7f93a6 l 44 44 44 92 .3','#7f93a6 l 56 44 56 92 .3'],
+ 'Chrysler Building':['#eef2f5 p 45 32 50 27 55 32','#eef2f5 p 46.5 25 50 21 53.5 25','#eef2f5 p 47.5 19 50 16 52.5 19','#8f9296 w 35 52 30 38 8 9','#8f9296 w 41 36 18 12 5 3'],
+ 'Big Ben':['#6b5434 w 8 64 32 26 8 3','#6b5434 w 60 64 32 26 8 3','#7a6040 l 46 46 46 90 .4','#7a6040 l 54 46 54 90 .4','#333333 l 50 39 50 35.4 .6','#333333 l 50 39 52.6 39 .6','#7a6040 r 42 45 16 1.5'],
+ 'Taj Mahal':['#cbc3b2 q M28 92 L28 78 Q31 73 34 78 L34 92Z','#cbc3b2 q M66 92 L66 78 Q69 73 72 78 L72 92Z','#cbc3b2 q M28 72 L28 64 Q31 60 34 64 L34 72Z','#cbc3b2 q M66 72 L66 64 Q69 60 72 64 L72 72Z','#d9d2c3 q M41 92 L41 70 Q50 58 59 70 L59 92Z'],
+ 'Golden Gate Bridge':['#9e2a22 r 24 30 6 2','#9e2a22 r 24 46 6 2','#9e2a22 r 70 30 6 2','#9e2a22 r 70 46 6 2','#c0362c l 6 36 6 66 .3','#c0362c l 12 31 12 66 .3','#c0362c l 18 26 18 66 .3','#c0362c l 34 30 34 66 .3','#c0362c l 40 40 40 66 .3','#c0362c l 46 52 46 66 .3','#c0362c l 54 52 54 66 .3','#c0362c l 60 40 60 66 .3','#c0362c l 66 30 66 66 .3','#c0362c l 82 26 82 66 .3','#c0362c l 88 31 88 66 .3','#c0362c l 94 36 94 66 .3'],
+ 'Statue of Liberty':['#4e8a7a p 41 50 45.5 47 46.5 55 42 57','#7f8a7a l 38 78 62 78 .4','#7f8a7a l 38 84 62 84 .4'],
+ 'Petronas Towers':['#8e97a1 w 24 32 16 58 4 14','#8e97a1 w 60 32 16 58 4 14'],
+ 'Willis Tower':['#4b5058 w 30 48 40 44 10 11','#4b5058 w 34 32 14 14 3 4','#4b5058 w 50 24 14 22 3 6'],
+ 'One World Trade Center':['#e2edf5aa p 40 18 50 80 36 80','#6f8aa1aa p 60 18 50 80 64 80'],
+ 'The Shard':['#e2edf5aa p 48 4 50 92 34 92','#6f8aa1aa p 52 8 52 92 66 92'],
+ 'Notre-Dame de Paris':['#5a5040 q M41 92 L41 84 Q43.5 80 46 84 L46 92Z','#5a5040 q M54 92 L54 84 Q56.5 80 59 84 L59 92Z','#5a5040 q M47.5 92 L47.5 82 Q50 77 52.5 82 L52.5 92Z','#a99c80 l 18 46 82 46 .5','#8a7d62 w 20 52 16 26 3 3','#8a7d62 w 64 52 16 26 3 3'],
+ 'United States Capitol':['#c9c6bc w 8 72 24 16 6 3','#c9c6bc w 68 72 24 16 6 3','#d9d6cc l 44 38 44 48 .4','#d9d6cc l 50 35 50 48 .4','#d9d6cc l 56 38 56 48 .4','#c9c6bc w 36 50 28 16 7 2'],
+ 'White House':['#b8b5aa w 12 60 24 22 5 3','#b8b5aa w 64 60 24 22 5 3'],
+ 'Leaning Tower of Pisa':['#cfc6b4 w 40 20 20 70 5 6'],
+ 'St. Peter’s Basilica':['#c4b99f w 8 68 84 10 14 1','#c4b99f l 44 24 44 36 .4','#c4b99f l 50 21 50 36 .4','#c4b99f l 56 24 56 36 .4','#c4b99f w 40 38 20 6 5 1'],
+ 'Hagia Sophia':['#8a5a44 w 34 55 32 5 8 1','#8a5a44 w 22 70 56 14 10 2'],
+ 'Kremlin’s Spasskaya Tower':['#7d2a20 w 40 54 20 30 3 4','#7d2a20 w 43 25 14 6 3 1'],
+ 'Colosseum':['#b39066 r 6 44 60 3','#b39066 l 6 62 94 70 .5','#b39066 l 6 77 94 84 .5'],
+ 'Sydney Opera House':['#cfcbbf l 26 42 34 80 .3','#cfcbbf l 48 30 56 80 .3','#cfcbbf l 72 40 80 80 .3','#a3927a w 8 82 84 8 14 1'],
+ 'Tower Bridge':['#857862 w 23 34 10 26 2 4','#857862 w 67 34 10 26 2 4'],
+ 'Brandenburg Gate':['#b7aa88 l 8 53 92 53 .5'],
+ 'Arc de Triomphe':['#c4b89c w 22 34 56 6 7 1'],
+ 'Windsor Castle':['#8f8572 w 10 66 80 18 12 2','#8f8572 w 42 36 16 16 3 2'],
+ 'Himeji Castle':['#9aa3a6 w 28 54 44 10 8 1','#9aa3a6 w 34 42 32 6 6 1'],
+ 'Forbidden City':['#8e2a22 w 18 60 64 18 10 1'],
+ 'Alamo':['#b9ab8a l 20 56 80 56 .5'],
+ 'Cologne Cathedral':['#55524c w 24 50 12 40 2 5','#55524c w 64 50 12 40 2 5','#55524c l 30 10 30 44 .3','#55524c l 70 10 70 44 .3'],
+ 'Milan Cathedral':['#cfc8b9 w 14 60 72 26 12 2'],
+ 'Marina Bay Sands':['#9aa4ac w 22 34 10 56 2 12','#9aa4ac w 46 34 10 56 2 12','#9aa4ac w 70 34 10 56 2 12'],
+ 'Space Needle':['#9a9a92 l 48 40 52 92 .3','#9a9a92 l 52 40 48 92 .3'],
+ 'CN Tower':['#a19c93 l 50 30 50 92 .4']
+};
+LANDMARKS.forEach(L=>{ if (LANDMARK_DETAILS[L.n]) L.x = LANDMARK_DETAILS[L.n]; });
 const LANDMARK_WIKI = {"Eiffel Tower": "Eiffel_Tower", "Great Pyramid of Giza": "Great_Pyramid_of_Giza", "Statue of Liberty": "Statue_of_Liberty", "Taj Mahal": "Taj_Mahal", "Big Ben": "Big_Ben", "Colosseum": "Colosseum", "Leaning Tower of Pisa": "Leaning_Tower_of_Pisa", "Sydney Opera House": "Sydney_Opera_House", "Golden Gate Bridge": "Golden_Gate_Bridge", "Christ the Redeemer": "Christ_the_Redeemer_(statue)", "Great Wall of China": "Great_Wall_of_China", "Petra Treasury": "Al-Khazneh", "Parthenon": "Parthenon", "Burj Khalifa": "Burj_Khalifa", "Empire State Building": "Empire_State_Building", "St. Basil’s Cathedral": "Saint_Basil's_Cathedral", "Stonehenge": "Stonehenge", "Machu Picchu": "Machu_Picchu", "Angkor Wat": "Angkor_Wat", "Sagrada Família": "Sagrada_Família", "Tower Bridge": "Tower_Bridge", "Arc de Triomphe": "Arc_de_Triomphe", "Gateway Arch": "Gateway_Arch", "Space Needle": "Space_Needle", "CN Tower": "CN_Tower", "Tokyo Tower": "Tokyo_Tower", "Pantheon": "Pantheon,_Rome", "St. Peter’s Basilica": "St._Peter's_Basilica", "Hagia Sophia": "Hagia_Sophia", "Neuschwanstein Castle": "Neuschwanstein_Castle", "Brandenburg Gate": "Brandenburg_Gate", "Notre-Dame de Paris": "Notre-Dame_de_Paris", "Atomium": "Atomium", "Petronas Towers": "Petronas_Towers", "The Shard": "The_Shard", "Chrysler Building": "Chrysler_Building", "Washington Monument": "Washington_Monument", "United States Capitol": "United_States_Capitol", "White House": "White_House", "Lincoln Memorial": "Lincoln_Memorial", "Forbidden City": "Forbidden_City", "Temple of Heaven": "Temple_of_Heaven", "Himeji Castle": "Himeji_Castle", "Mont-Saint-Michel": "Mont-Saint-Michel", "Moai of Easter Island": "Moai", "Great Sphinx of Giza": "Great_Sphinx_of_Giza", "Chichén Itzá": "Chichen_Itza", "Louvre Pyramid": "Louvre_Pyramid", "Dome of the Rock": "Dome_of_the_Rock", "Burj Al Arab": "Burj_Al_Arab", "Marina Bay Sands": "Marina_Bay_Sands", "London Eye": "London_Eye", "Milan Cathedral": "Milan_Cathedral", "Cologne Cathedral": "Cologne_Cathedral", "Sydney Harbour Bridge": "Sydney_Harbour_Bridge", "Lotus Temple": "Lotus_Temple", "Willis Tower": "Willis_Tower", "One World Trade Center": "One_World_Trade_Center", "Mount Fuji": "Mount_Fuji", "Matterhorn": "Matterhorn", "Windsor Castle": "Windsor_Castle", "Kremlin’s Spasskaya Tower": "Spasskaya_Tower", "Uluru": "Uluru", "Golden Pavilion (Kinkaku-ji)": "Kinkaku-ji", "Alamo": "Alamo_Mission_in_San_Antonio"};
 /* ---------- Room: game catalog, setup, results ---------- */
 const GAMES = {
@@ -1619,6 +1658,10 @@ function coAction(id, m){
   if (m.type!=='co') return;
   if (C.kind==='mystery' && C.prog >= C.goal) return;
   const t = G.tq && G.tq[id]; if (!t || m.n!==t.n) return;
+  // take turns: nobody answers more than twice in a row while someone else is playing
+  const activeN = G.order.filter(x=>!G.players[x].left).length;
+  if (activeN >= 2 && C.streakBy===id && C.streakN >= 2) return;
+  if (C.streakBy===id) C.streakN++; else { C.streakBy = id; C.streakN = 1; }
   const ok = String(m.choice)===t.a;
   const ev = {ok, by:id, seq:C.seq};
   if (ok){
@@ -1648,7 +1691,7 @@ function coPublic(G, forId, s){
   const C = G.co;
   s.co = {kind:C.kind, goal:C.goal, prog:C.prog, remaining: C.endAt ? Math.max(0, C.endAt-Date.now()) : 0, total:C.total, won:C.won, ev:C.ev||null,
     planks:C.planks, side:C.side, cracks:C.cracks, hp:C.hp, max:C.max, hearts:C.hearts, locks:C.locks, per:C.per, lastEsc:C.lastEsc||null,
-    lm:C.lm, options:C.options, wrong:C.wrong, guessedAt:C.guessedAt, guesser:C.guesser||null};
+    lm:C.lm, options:C.options, wrong:C.wrong, guessedAt:C.guessedAt, guesser:C.guesser||null, streakBy:C.streakBy||null, streakN:C.streakN||0};
   if (C.kind==='escape' && C.q){
     const q = C.q; s.co.esc = {n:q.n, reader:q.reader, picker:q.picker,
       prompt: (forId===q.reader || q.reader===q.picker) ? q.q : null, options: forId===q.picker ? q.options : null};
@@ -1759,7 +1802,7 @@ function figure(opts){
     g.append(svgEl('circle',{cx:3,cy:-31.5,r:.9,fill:'#ffde3b'}), svgEl('circle',{cx:-1.5,cy:-31.5,r:.9,fill:'#ffde3b'}));
     g.append(svgEl('path',{d:'M-1,-28 L4,-28.5',stroke:'#1e1e1e','stroke-width':1}), svgEl('path',{d:'M0,-28.3 L.6,-27.2 L1.2,-28.4 M2.2,-28.5 L2.8,-27.3 L3.4,-28.6',stroke:'#fff','stroke-width':.6,fill:'none'}));
     const hammer = svgEl('g',{}); hammer.append(svgEl('rect',{x:3,y:-40,width:2,height:18,rx:1,fill:'#7a4a28'}), svgEl('rect',{x:-1,y:-45,width:10,height:6,rx:1.5,fill:'#6b7078',stroke:'#3d4046','stroke-width':.6}));
-    hammer.append(svgEl('animateTransform',{attributeName:'transform',type:'rotate',values:'-35 4 -22;70 4 -22;-35 4 -22',dur:'.32s',repeatCount:'3',begin:'indefinite','data-at':opts.swingAt||0}));
+    hammer.append(svgEl('animateTransform',{attributeName:'transform',type:'rotate',values:'-35 4 -22;70 4 -22;-35 4 -22',dur:'.3s',repeatCount:'3',begin:'indefinite','data-at':(opts.swingAt||0)-0.1}));
     g.append(svgEl('path',{d:'M4,-24 L4,-30',stroke:'#86b06e','stroke-width':2.4,'stroke-linecap':'round'}), hammer);
     return g;
   }
@@ -1772,26 +1815,52 @@ function figure(opts){
   g.append(svgEl('circle',{cx:2.4,cy:-31,r:.7,fill:'#1e1e1e'}), svgEl('path',{d:'M1.4,-28.6 Q2.6,-27.8 3.6,-28.7',stroke:'#7a3b2a','stroke-width':.6,fill:'none'}));
   g.append(svgEl('path',{d:'M-5.4,-32.4 A5.4,4.8 0 0 1 5.4,-32.4 Z',fill:'#f5c518'}), svgEl('rect',{x:-6.2,y:-33,width:13.5,height:1.7,rx:.8,fill:'#e0ad0a'}));
   if (opts.carry){
-    g.append(svgEl('path',{d:'M-4,-24 L-4.5,-37 M4,-24 L4,-37',stroke:skin,'stroke-width':2.3,'stroke-linecap':'round'}));
-    const block = opts.carry==='plank' ? svgEl('rect',{x:-11,y:-41,width:22,height:4,rx:1,fill:'#c48a4f',stroke:'#6b4423','stroke-width':.6})
-                                       : svgEl('rect',{x:-7,y:-44,width:14,height:7,rx:1,fill:opts.blockColor||'#e9e4d8',stroke:'#9c917c','stroke-width':.7});
-    g.append(block);
-  } else g.append(svgEl('path',{d:'M-3,-24 L-5,-15 M4,-24 L6,-15',stroke:skin,'stroke-width':2.3,'stroke-linecap':'round'}));
+    // holding the piece in front, at chest height, with both arms
+    const block = opts.carry==='plank' ? svgEl('rect',{x:-2,y:-25,width:24,height:4.5,rx:1,fill:'#c48a4f',stroke:'#6b4423','stroke-width':.6})
+                                       : svgEl('rect',{x:3,y:-27,width:11,height:9,rx:1.2,fill:opts.blockColor||'#e9e4d8',stroke:'rgba(0,0,0,.35)','stroke-width':.7});
+    g.append(block, svgEl('path',{d:'M-3,-23 Q2,-19 6,-21 M3,-23 Q8,-19 12,-21',stroke:skin,'stroke-width':2.3,'stroke-linecap':'round',fill:'none'}));
+  } else if (opts.pose==='throw') g.append(svgEl('path',{d:'M-2,-24 L3,-37 M3,-24 L9,-35',stroke:skin,'stroke-width':2.3,'stroke-linecap':'round'}));
+  else g.append(svgEl('path',{d:'M-3,-24 L-5,-15 M4,-24 L6,-15',stroke:skin,'stroke-width':2.3,'stroke-linecap':'round'}));
   return g;
 }
 // A character walks in from (x0,y0) to (x1,y1), works there, and walks back. Returns the SVG group.
+const WALK_DUR = 2.8, WALK_ARRIVE = .4, WALK_LEAVE = .66, THROW_TIME = .45;
+const LAND_AT = WALK_DUR*WALK_ARRIVE + THROW_TIME;   // when a thrown piece lands
+const HIT_AT = WALK_DUR*WALK_ARRIVE + 0.15;          // when the wrecker's hammer lands
 function walker(x0, y0, x1, y1, opts){
-  const dur = opts.dur || 2.4, scale = opts.scale || 1, arrive = .42, leave = .62;
+  const dur = WALK_DUR, scale = opts.scale || 1, arrive = WALK_ARRIVE, leave = WALK_LEAVE;
   const outer = svgEl('g',{transform:`translate(${x0},${y0})`});
   outer.append(svgEl('animateTransform',{attributeName:'transform',type:'translate',values:`${x0},${y0};${x1},${y1};${x1},${y1};${x0},${y0}`,keyTimes:`0;${arrive};${leave};1`,dur:dur+'s',fill:'freeze',begin:'indefinite','data-at':0}));
   const goingRight = x1 >= x0;
   const going = svgEl('g',{transform:`scale(${goingRight?scale:-scale},${scale})`}); going.append(figure({...opts, swingAt: dur*arrive}));
   const back = svgEl('g',{transform:`scale(${goingRight?-scale:scale},${scale})`,visibility:'hidden'}); back.append(figure({...opts, carry:null}));
-  going.append(svgEl('set',{attributeName:'visibility',to:'hidden',begin:'indefinite','data-at':dur*leave,fill:'freeze'}));
+  let wrap = outer;
+  if (opts.carry && opts.target){
+    // carried in, then thrown up (or set down) to where it belongs
+    const thrower = svgEl('g',{transform:`scale(${goingRight?scale:-scale},${scale})`,visibility:'hidden'}); thrower.append(figure({...opts, carry:null, pose:'throw'}));
+    going.append(svgEl('set',{attributeName:'visibility',to:'hidden',begin:'indefinite','data-at':dur*arrive,fill:'freeze'}));
+    thrower.append(svgEl('set',{attributeName:'visibility',to:'visible',begin:'indefinite','data-at':dur*arrive,fill:'freeze'}));
+    thrower.append(svgEl('set',{attributeName:'visibility',to:'hidden',begin:'indefinite','data-at':dur*leave,fill:'freeze'}));
+    outer.append(going, thrower, back);
+    const dir = goingRight ? 1 : -1;
+    const hx = x1 + dir*(opts.carry==='plank' ? 10 : 8.5)*scale, hy = y1 - 23*scale;
+    const tx = opts.target.x, ty = opts.target.y;
+    const peak = Math.min(hy, ty) - Math.max(8*scale, Math.abs(ty-hy)*.25);
+    const piece = opts.carry==='plank' ? svgEl('rect',{x:-12*scale,y:-2.25*scale,width:24*scale,height:4.5*scale,rx:1,fill:'#c48a4f',stroke:'#6b4423','stroke-width':.6})
+                                       : svgEl('rect',{x:-5.5*scale,y:-4.5*scale,width:11*scale,height:9*scale,rx:1.2,fill:opts.blockColor||'#e9e4d8',stroke:'rgba(0,0,0,.35)','stroke-width':.6});
+    const fly = svgEl('g',{visibility:'hidden'}); fly.append(piece);
+    fly.append(svgEl('animateMotion',{path:`M${hx},${hy} Q${(hx+tx)/2},${peak} ${tx},${ty}`,dur:THROW_TIME+'s',begin:'indefinite','data-at':dur*arrive,fill:'freeze'}));
+    if (opts.carry!=='plank') piece.append(svgEl('animateTransform',{attributeName:'transform',type:'rotate',values:'0;360',dur:THROW_TIME+'s',begin:'indefinite','data-at':dur*arrive,fill:'freeze'}));
+    fly.append(svgEl('set',{attributeName:'visibility',to:'visible',begin:'indefinite','data-at':dur*arrive,fill:'freeze'}));
+    fly.append(svgEl('set',{attributeName:'visibility',to:'hidden',begin:'indefinite','data-at':LAND_AT,fill:'freeze'}));
+    wrap = svgEl('g',{}); wrap.append(outer, fly);
+  } else {
+    going.append(svgEl('set',{attributeName:'visibility',to:'hidden',begin:'indefinite','data-at':dur*leave,fill:'freeze'}));
+    outer.append(going, back);
+  }
   back.append(svgEl('set',{attributeName:'visibility',to:'visible',begin:'indefinite','data-at':dur*leave,fill:'freeze'}));
-  outer.append(going, back);
   outer.append(svgEl('set',{attributeName:'visibility',to:'hidden',begin:'indefinite','data-at':dur,fill:'freeze'}));
-  return outer;
+  return wrap;
 }
 function swapLayers(oldG, newG, at){
   oldG.append(svgEl('set',{attributeName:'visibility',to:'hidden',begin:'indefinite','data-at':at,fill:'freeze'}));
@@ -1818,11 +1887,12 @@ function charFor(s, id){
 }
 
 /* ---------- Team games (screens) ---------- */
-function drawLandmark(L, parent){
-  parent.setAttribute('stroke','rgba(40,30,20,.28)'); parent.setAttribute('stroke-width','.4'); parent.setAttribute('stroke-linejoin','round');
-  for (const spec of L.s){
+function drawLandmark(L, parent, override){
+  if (!override){ parent.setAttribute('stroke','rgba(40,30,20,.28)'); parent.setAttribute('stroke-width','.4'); parent.setAttribute('stroke-linejoin','round'); }
+  for (const spec of L.s.concat(L.x || [])){
     let col = L.c, str = spec;
     if (str[0]==='#'){ const k = str.indexOf(' '); col = str.slice(0,k); str = str.slice(k+1); }
+    if (override){ if (str[0]==='l') continue; col = override; }
     const kind = str[0], v = str.slice(2).trim();
     if (kind==='q'){ parent.append(svgEl('path',{d:v, fill:col})); continue; }
     const n = v.split(/\s+/).map(Number);
@@ -1831,34 +1901,38 @@ function drawLandmark(L, parent){
     else if (kind==='c') parent.append(svgEl('circle',{cx:n[0],cy:n[1],r:n[2],fill:col}));
     else if (kind==='e') parent.append(svgEl('ellipse',{cx:n[0],cy:n[1],rx:n[2],ry:n[3],fill:col}));
     else if (kind==='d') parent.append(svgEl('path',{d:`M${n[0]-n[2]},${n[1]} A${n[2]},${n[3]} 0 0 1 ${n[0]+n[2]},${n[1]} Z`, fill:col}));
+    else if (kind==='w'){ // a grid of windows: x y w h cols rows
+      const [x,y,w,hh,cols,rows] = n; const cw = w/cols, rh = hh/rows;
+      for (let i=0;i<cols;i++) for (let j=0;j<rows;j++) parent.append(svgEl('rect',{x:x+i*cw+cw*.22,y:y+j*rh+rh*.2,width:cw*.56,height:rh*.6,fill:col,stroke:'none'}));
+    }
     else if (kind==='l') parent.append(svgEl('line',{x1:n[0],y1:n[1],x2:n[2],y2:n[3],stroke:col,'stroke-width':n[4]||1,'stroke-linecap':'round'}));
   }
 }
 function mysteryScene(co, fresh, done, s, prev){
   const L = LANDMARKS[co.lm]; const f = done ? 1 : Math.min(1, co.prog/co.goal);
   const act = fresh && prev && !done && !fresh.guess ? fresh : null;
-  const oldF = act ? Math.min(1, prev.prog/co.goal) : f, T = act && act.ok ? 1.0 : 1.15;
+  const oldF = act ? Math.min(1, prev.prog/co.goal) : f, T = act && act.ok ? LAND_AT : HIT_AT;
   const svg = svgEl('svg',{viewBox:'0 0 100 100', class:'co-scene', style:'max-height:46vh'});
   const cid = 'mclip'+Math.random().toString(36).slice(2,7);
   svg.append(svgEl('defs',{}, svgEl('linearGradient',{id:cid+'s',x1:0,y1:0,x2:0,y2:1}, svgEl('stop',{offset:0,'stop-color':'#9fd3f2'}), svgEl('stop',{offset:1,'stop-color':'#eef7fc'})),
+    svgEl('linearGradient',{id:cid+'sh',x1:0,y1:0,x2:1,y2:0}, svgEl('stop',{offset:0,'stop-color':'#fff','stop-opacity':.28}), svgEl('stop',{offset:.42,'stop-color':'#fff','stop-opacity':0}), svgEl('stop',{offset:.6,'stop-color':'#000','stop-opacity':0}), svgEl('stop',{offset:1,'stop-color':'#000','stop-opacity':.3})),
+    svgEl('linearGradient',{id:cid+'g',x1:0,y1:0,x2:0,y2:1}, svgEl('stop',{offset:0,'stop-color':'#9db36e'}), svgEl('stop',{offset:1,'stop-color':'#6f8a4c'})),
     svgEl('clipPath',{id:cid}, (()=>{ const r = svgEl('rect',{x:-10,y:92 - oldF*94,width:120,height:110});
       if (oldF !== f) r.append(svgEl('animate',{attributeName:'y',from:92 - oldF*94,to:92 - f*94,dur:'.35s',begin:'indefinite','data-at':T,fill:'freeze'})); return r; })())));
   svg.append(svgEl('rect',{x:0,y:0,width:100,height:100,fill:`url(#${cid}s)`}));
-  for (let i=1;i<10;i++){ svg.append(svgEl('line',{x1:i*10,y1:0,x2:i*10,y2:92,stroke:'#ffffff','stroke-width':.25,opacity:.7})); svg.append(svgEl('line',{x1:0,y1:i*10,x2:100,y2:i*10,stroke:'#ffffff','stroke-width':.25,opacity:.7})); }
+  svg.append(svgEl('circle',{cx:84,cy:14,r:5,fill:'#fff3c4',opacity:.85}));
+  svg.append(svgEl('path',{d:'M8,20 q4,-4 8,0 q3,-3 6,0 q3,1 0,3 h-14 q-3,-1 0,-3z M58,28 q3,-3 6,0 q3,-2 5,0 q2,1 0,2.5 h-11 q-2,-1 0,-2.5z',fill:'#fff',opacity:.8}));
+  svg.append(svgEl('path',{d:'M0,84 Q15,76 30,82 T60,80 T100,82 L100,92 L0,92Z',fill:'#a9c08a',opacity:.55}));
   const g = svgEl('g',{'clip-path':`url(#${cid})`});
-  const inner = svgEl('g', L.rot ? {transform:`rotate(${L.rot} 50 92)`} : {}); drawLandmark(L, inner); g.append(inner); svg.append(g);
-  svg.append(svgEl('rect',{x:0,y:92,width:100,height:8,fill:'#8c9a6a'}));
-  if (!done && f < 1){
-    const y = 92 - f*94;
-    svg.append(svgEl('line',{x1:2,y1:y,x2:98,y2:y,stroke:'#e0a030','stroke-width':.8,'stroke-dasharray':'2 1.5'}));
-    // little crane
-    svg.append(svgEl('line',{x1:94,y1:92,x2:94,y2:Math.max(6,y-8),stroke:'#e0a030','stroke-width':1.2}));
-    svg.append(svgEl('line',{x1:70,y1:Math.max(6,y-8),x2:98,y2:Math.max(6,y-8),stroke:'#e0a030','stroke-width':1.2}));
-    svg.append(svgEl('line',{x1:76,y1:Math.max(6,y-8),x2:76,y2:Math.max(8,y-3),stroke:'#555','stroke-width':.4}));
-  }
+  const inner = svgEl('g', L.rot ? {transform:`rotate(${L.rot} 50 92)`} : {}); drawLandmark(L, inner);
+  const shade = svgEl('g',{}); drawLandmark(L, shade, `url(#${cid}sh)`); inner.append(shade);
+  g.append(inner); svg.append(g);
+  svg.append(svgEl('rect',{x:0,y:92,width:100,height:8,fill:`url(#${cid}g)`}));
+  svg.append(svgEl('ellipse',{cx:50,cy:92.6,rx:36*Math.min(1,f*3),ry:1.2,fill:'#000',opacity:.18}));
   if (act && s){
-    if (act.ok) svg.append(walker(-12, 92, 36, 92, {...charFor(s, act.by), carry:'stone', blockColor:L.c, scale:.34}));
-    else { svg.append(walker(114, 92, 64, 92, {mean:true, scale:.36})); if (act.lost) debris(svg, 52, 92 - oldF*94, T, 5); }
+    const topY = Math.max(10, 92 - oldF*94 - 1);
+    if (act.ok) svg.append(walker(-14, 93, 30, 93, {...charFor(s, act.by), carry:'stone', blockColor:L.c, scale:.5, target:{x:50, y: topY - 2}}));
+    else { svg.append(walker(116, 93, 70, 93, {mean:true, scale:.52})); if (act.lost) debris(svg, 50, topY, T, 5); }
     startAnims(svg);
   }
   if (act && !act.ok) svg.append(svgEl('text',{x:50,y:12,'text-anchor':'middle','font-size':6,'font-weight':700,fill:'#b03a2e',class:'co-pop'}, act.lost ? 'Smash! −1 piece' : 'Smash!'));
@@ -1913,6 +1987,13 @@ function teamTimer(co){
 }
 function coQuestion(s, kindWord){
   const q = s.myQ; if (!q) return null;
+  const others = s.order.filter(id=>id!==s.you && !s.players[id].left);
+  if (others.length && s.co.streakBy===s.you && s.co.streakN >= 2){
+    const names = others.map(id=>s.players[id].name).join(' or ');
+    return h('div',null, h('div',{class:'card q wait',style:'min-height:76px;padding:12px 10px'}, 'Nice! Now it’s '+names+'’s turn.'),
+      h('p',{class:'center muted'}, 'You can answer up to two in a row. Your next question comes after '+names+' answers one.'),
+      q.last ? h('div',{class:'feedback '+(q.last.ok?'ok':'no')}, q.last.ok ? 'Correct! '+kindWord : 'Not quite: '+q.last.a) : null);
+  }
   if (q.last && !q.last.ok && MP.coSeen!==q.n){ MP.coSeen = q.n; MP.coLock = Date.now()+1200; }
   const locked = (MP.coLock||0) > Date.now();
   const opts = q.options.map(o=>h('button',{class:'btn opt', disabled:locked, onclick:e=>{ if ((MP.coLock||0)>Date.now()) return; e.currentTarget.parentNode.querySelectorAll('button').forEach(b=>b.disabled=true); hostAction({type:'co', n:q.n, choice:o}); }}, txt(o)));
@@ -1966,7 +2047,7 @@ function bridgeScene(co, s, fresh, prev){
   const pw = span / co.goal;
   const L = co.planks[0], Rn = co.planks[1];
   const act = fresh && prev && prev.planks ? fresh : null;
-  const oL = act ? prev.planks[0] : L, oR = act ? prev.planks[1] : Rn, T = act && act.ok ? 1.0 : 1.15;
+  const oL = act ? prev.planks[0] : L, oR = act ? prev.planks[1] : Rn, T = act && act.ok ? LAND_AT : HIT_AT;
   const drawPlanks = (g, nl, nr) => {
     for (let i=0;i<nl;i++) g.append(svgEl('rect',{x:gapL+i*pw+0.5,y:deckY-5,width:Math.max(1,pw-1),height:8,rx:1,fill:i%2?'#b07a43':'#c48a4f',stroke:'#6b4423','stroke-width':.6}));
     for (let i=0;i<nr;i++) g.append(svgEl('rect',{x:gapR-(i+1)*pw+0.5,y:deckY-5,width:Math.max(1,pw-1),height:8,rx:1,fill:i%2?'#b07a43':'#c48a4f',stroke:'#6b4423','stroke-width':.6}));
@@ -1982,16 +2063,17 @@ function bridgeScene(co, s, fresh, prev){
   // builders
   const ids = s.order.filter(id=>!s.players[id].left);
   [0,1].forEach(side=>{ const who = ids.filter(id=>co.side && co.side[id]===side); who.forEach((id,k)=>{ const x = side===0 ? 16+k*14 : W-16-k*14;
-    const fg = svgEl('g',{transform:`translate(${x},${deckY-5}) scale(${side===0?.6:-.6},.6)`}); fg.append(figure({...charFor(s, id), still:true})); svg.append(fg); }); });
+    const fg = svgEl('g',{transform:`translate(${x},${deckY-5}) scale(${side===0?.75:-.75},.75)`}); fg.append(figure({...charFor(s, id), still:true})); svg.append(fg); }); });
   if (act){
     const side = co.side && co.side[act.by] != null ? co.side[act.by] : 0;
     const endOld = side===0 ? gapL + oL*pw : gapR - oR*pw;
     if (act.ok){
-      const tx = side===0 ? Math.max(gapL-14, endOld - 6) : Math.min(gapR+14, endOld + 6);
-      svg.append(walker(side===0 ? -14 : W+14, deckY-5, tx, deckY-5, {...charFor(s, act.by), carry:'plank', scale:.72}));
+      const tx = side===0 ? Math.max(gapL-24, endOld - 20) : Math.min(gapR+24, endOld + 20);
+      const px = side===0 ? endOld + pw/2 : endOld - pw/2;
+      svg.append(walker(side===0 ? -18 : W+18, deckY-5, tx, deckY-5, {...charFor(s, act.by), carry:'plank', scale:.95, target:{x:px, y:deckY-1}}));
     } else {
-      const tx = side===0 ? Math.max(gapL-12, endOld - 8) : Math.min(gapR+12, endOld + 8);
-      svg.append(walker(side===0 ? -16 : W+16, deckY-5, tx, deckY-5, {mean:true, scale:.78}));
+      const tx = side===0 ? Math.max(gapL-14, endOld - 10) : Math.min(gapR+14, endOld + 10);
+      svg.append(walker(side===0 ? -18 : W+18, deckY-5, tx, deckY-5, {mean:true, scale:1}));
       if (act.lost){
         const px = side===0 ? endOld - pw : endOld;
         const fall = svgEl('rect',{x:px,y:deckY-5,width:Math.max(1,pw-1),height:8,rx:1,fill:'#c48a4f',stroke:'#6b4423','stroke-width':.6,visibility:'hidden'});
@@ -2016,19 +2098,23 @@ function templeScene(co, fresh, s, prev){
   svg.append(svgEl('path',{d:'M0,160 Q90,140 180,155 T360,150 L360,200 L0,200Z',fill:'#b8a26a'}));
   svg.append(svgEl('rect',{x:0,y:175,width:W,height:25,fill:'#9b8752'}));
   const act = fresh && prev ? fresh : null;
-  const oldF = act ? Math.min(1, prev.prog/co.goal) : f, T = act && act.ok ? 1.0 : 1.15;
+  const oldF = act ? Math.min(1, prev.prog/co.goal) : f, T = act && act.ok ? LAND_AT : HIT_AT;
   const layerNew = svgEl('g',{}); drawTemple(layerNew, f);
   if (act && oldF !== f){ const layerOld = svgEl('g',{}); drawTemple(layerOld, oldF); swapLayers(layerOld, layerNew, T); svg.append(layerOld); }
   svg.append(layerNew);
   if (act && s){
-    if (act.ok) svg.append(walker(-24, 176, 150, 176, {...charFor(s, act.by), carry:'stone', scale:1}));
-    else { svg.append(walker(384, 176, 214, 176, {mean:true, scale:1.05})); if (act.lost) debris(svg, 180, 168 - oldF*120, T, 12); }
+    const topY = templeTop(f);
+    if (act.ok) svg.append(walker(-30, 178, 120, 178, {...charFor(s, act.by), carry:'stone', scale:1.4, target:{x:180, y:topY}}));
+    else { svg.append(walker(392, 178, 236, 178, {mean:true, scale:1.45})); if (act.lost) debris(svg, 180, templeTop(oldF), T, 12); }
     startAnims(svg);
   }
   if (fresh && fresh.lost) svg.append(svgEl('text',{x:W/2,y:40,'text-anchor':'middle','font-size':15,'font-weight':700,fill:'#7a2e1f',class:'co-pop'}, 'Crack! A stone broke'));
   else if (fresh && fresh.ok) svg.append(svgEl('text',{x:W/2,y:40,'text-anchor':'middle','font-size':15,'font-weight':700,fill:'#1f5f3a',class:'co-pop'}, '+1 stone'));
   else if (fresh) svg.append(svgEl('text',{x:W/2,y:40,'text-anchor':'middle','font-size':15,'font-weight':700,fill:'#7a2e1f',class:'co-pop'}, 'Smash!'));
   return svg;
+}
+function templeTop(f){ // roughly where the newest stone sits
+  if (f <= .3) return 172 - f/.3*28; if (f <= .8) return 150 - (f-.3)/.5*72; if (f <= .9) return 72; return 66 - (f-.9)/.1*30;
 }
 function drawTemple(svg, f){
   const seg = (a,b) => Math.max(0, Math.min(1, (f - a) / (b - a)));
