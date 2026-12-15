@@ -49,6 +49,8 @@ h2{font-size:13px;font-weight:600;color:var(--muted);margin:20px 2px 6px}
 .net-status[data-st="offline"]{color:var(--bad)} .net-status[data-st="connecting"]{color:var(--muted)}
 .lm-reveal img{display:block;width:100%;max-height:52vh;object-fit:cover;border-radius:12px;background:var(--soft)}
 .card.q.wait{font-size:18px;color:var(--gold);font-weight:600}
+.turn-wait{opacity:.45;filter:grayscale(.4)}
+.tiles.turn-wait{pointer-events:none}
 .decklist{display:flex;flex-direction:column;gap:2px;max-height:280px;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:4px 10px}
 .deckpick{display:flex;align-items:center;gap:10px;padding:9px 0;margin:0;color:var(--ink);font-size:15px;border-bottom:1px solid var(--line);cursor:pointer}
 .deckpick:last-child{border-bottom:0}
@@ -264,7 +266,7 @@ function screen(title, onBack, ...body){
 /* ---------- decks & progress ---------- */
 // Built-in decks carry a version. When it goes up, the old built-in decks are swapped for the new ones; imported decks are kept.
 const BUILTIN_VERSION = 5;
-const APP_VERSION = '10';
+const APP_VERSION = '11';
 const OLD_BUILTIN_NAMES = ['Greek: Alphabet','Greek: εἰμί','Greek: Secondary Endings (Aorist)','Greek: Square of Stops','Greek: Noun & Article Endings','Greek: Personal Pronouns'];
 const makeBuiltins = () => BUILTIN_DECKS.map(d => ({id:uid(), name:d.name, builtin:true, cards:d.cards.map(c=>({t:c[0], d:c[1]}))}));
 let decks = store.get('fa_decks', null);
@@ -1550,6 +1552,7 @@ const GAMES = {
   temple: {name:'Build a Temple', desc:'Earn stones and raise a Greek temple before sunset', team:true, unit:'stones'},
   boss:   {name:'Boss Battle', desc:'Team up to defeat the Grammar Golem', team:true, unit:'hits'},
   escape: {name:'Escape Room', desc:'One reads, one picks: open 5 locks before time runs out', team:true, unit:'answers'},
+  chart:  {name:'Team Chart Drill', desc:'Fill in a memory chart together, taking turns', team:true, len:false, chart:true},
   mystery:{name:'Mystery Build', desc:'Build a famous landmark piece by piece and guess what it is', team:true, unit:'pieces'}
 };
 const LENGTHS = [6, 10, 15, 20, 30, 50];
@@ -1565,6 +1568,12 @@ function roomAction(id, m){
     if (!GAMES[game]) return true;
     if (G.chooser && G.chooser!==id && !G.players[G.chooser].left) return true;
     const active = G.order.filter(x=>!G.players[x].left);
+    if (GAMES[game].chart){
+      const ci = +c.chart; if (!CHARTS[ci]) return true;
+      const tm = c.time==='none' ? 'none' : ([2,3,5,10,15,20,30,45,60].includes(+c.time) ? +c.time : 'auto');
+      Object.assign(G, {game, chartIdx:ci, len:0, items:[], deckName:CHARTS[ci].name, chooser:null, startedBy:id, cardQ:[], timeSetting:tm});
+      startGame(); return true;
+    }
     if (GAMES[game].min && active.length < GAMES[game].min){ if (id==='host') toast(GAMES[game].name+' needs at least 2 players.'); return true; }
     const chosen = (Array.isArray(c.decks) ? c.decks : []).map(String).slice(0, 50).map(deckById).filter(Boolean);
     if (!chosen.length) return true;
@@ -1587,6 +1596,7 @@ function roomAction(id, m){
     G.phase = 'room'; G.co = null; G.chooser = null; broadcast(); return true;
   }
   if (m.type==='co' || m.type==='esc' || m.type==='mguess'){ coAction(id, m); return true; }
+  if (/^ch(sel|place|clear|check|give)$/.test(m.type)){ chartAction(id, m); return true; }
   return false;
 }
 function drawCard(G){
@@ -1624,8 +1634,15 @@ function coStart(G, active){
     G.co.lm = idx; G.co.options = shuffle([idx, ...others]); G.co.wrong = []; G.co.guessedAt = null;
   }
   if (G.game==='boss'){ G.co.hp = goal*10; G.co.max = goal*10; G.co.hearts = 5; }
+  if (G.game==='chart'){
+    const ch = CHARTS[G.chartIdx]; const cells = [];
+    ch.data.forEach((row,ri)=>row.forEach((ans,ci)=>{ if (ans!==null && ans!=='') cells.push({r:ri, c:ci, ans, val:null, by:null, tile:null, bad:false}); }));
+    G.co.cells = cells; G.co.goal = cells.length; G.co.bank = shuffle(cells.map((x,i)=>({id:i, v:x.ans, used:false}))); G.co.sel = {}; G.co.checks = 0;
+    if (G.timeSetting==='auto' || G.timeSetting==null){ G.co.endAt = 0; G.co.total = 0; }
+    else if (+G.timeSetting > 0){ G.co.endAt = now + G.timeSetting*60000; G.co.total = G.timeSetting*60000; }
+  }
   if (G.game==='escape'){ G.co.locks = 5; G.co.per = Math.max(1, Math.ceil(goal/5)); G.co.goal = G.co.per*5; G.co.turn = 0; G.co.n = 0; escNext(G); }
-  else { G.tq = {}; active.forEach(newTugQ); }
+  else if (G.game!=='chart'){ G.tq = {}; active.forEach(newTugQ); }
   G.phase = 'co';
   clearInterval(G.coTimer);
   if (G.co.endAt) G.coTimer = setInterval(()=>{ if (G.co && G.co.won==null && Date.now() >= G.co.endAt){ coFinish(G, false); } }, 500);
@@ -1637,7 +1654,39 @@ function escNext(G){
   const it = drawCard(G); C.n++;
   C.q = {n:C.n, q:it.q, a:it.a, options:makeOptions(G.items, it), reader, picker};
 }
-function coSuggested(game, goal){ return {bridge: Math.max(60, goal*9), temple: Math.max(60, goal*9), escape: Math.max(90, goal*14), boss: 0, mystery: Math.max(90, goal*10)}[game] || 0; }
+function coSuggested(game, goal){ return {chart: goal*20, bridge: Math.max(60, goal*9), temple: Math.max(60, goal*9), escape: Math.max(90, goal*14), boss: 0, mystery: Math.max(90, goal*10)}[game] || 0; }
+function chartAction(id, m){
+  const G = MP.G, C = G.co; if (!C || C.kind!=='chart' || C.won!=null || G.phase!=='co') return;
+  const n = C.cells.length, cell = Number.isInteger(m.cell) && m.cell>=0 && m.cell<n ? C.cells[m.cell] : null;
+  const activeN = G.order.filter(x=>!G.players[x].left).length;
+  const blocked = activeN >= 2 && C.streakBy===id && C.streakN >= 2;
+  const turn = () => { if (C.streakBy===id) C.streakN++; else { C.streakBy = id; C.streakN = 1; } };
+  if (m.type==='chsel'){ if (cell && cell.val==null){ C.sel[id] = m.cell; broadcast(); } return; }
+  if (m.type==='chplace'){
+    if (blocked || !cell || cell.val!=null) return;
+    const t = C.bank.find(x=>x.id===m.tile && !x.used); if (!t) return;
+    t.used = true; cell.val = t.v; cell.tile = t.id; cell.by = id; cell.bad = false; turn(); C.seq++; G.players[id].score++;
+    for (const k in C.sel) if (C.sel[k]===m.cell) delete C.sel[k];
+    const next = C.cells.findIndex(x=>x.val==null); if (next>=0) C.sel[id] = next;
+    C.prog = C.cells.filter(x=>x.val!=null).length;
+    if (C.prog === n) return chartCheck(G);
+    broadcast(); return;
+  }
+  if (m.type==='chclear'){
+    if (blocked || !cell || cell.val==null) return;
+    const t = C.bank.find(x=>x.id===cell.tile); if (t) t.used = false;
+    cell.val = null; cell.tile = null; cell.by = null; cell.bad = false; turn(); C.sel[id] = m.cell;
+    C.prog = C.cells.filter(x=>x.val!=null).length; broadcast(); return;
+  }
+  if (m.type==='chcheck') return chartCheck(G);
+  if (m.type==='chgive'){ C.revealed = true; coFinish(G, false); }
+}
+function chartCheck(G){
+  const C = G.co; C.checks++; let wrong = 0;
+  C.cells.forEach(x=>{ x.bad = x.val!=null && x.val!==x.ans; if (x.bad || x.val==null) wrong++; });
+  if (!wrong) return coFinish(G, true);
+  C.lastCheck = {wrong, seq:++C.seq}; broadcast();
+}
 function coFinish(G, won){ const C = G.co; if (!C || C.won!=null) return; C.won = won; clearInterval(G.coTimer); G.phase = 'final'; broadcast(); }
 function coAction(id, m){
   const G = MP.G, C = G.co; if (!C || C.won!=null || G.phase!=='co') return;
@@ -1691,6 +1740,8 @@ function coPublic(G, forId, s){
   const C = G.co;
   s.co = {kind:C.kind, goal:C.goal, prog:C.prog, remaining: C.endAt ? Math.max(0, C.endAt-Date.now()) : 0, total:C.total, won:C.won, ev:C.ev||null,
     planks:C.planks, side:C.side, cracks:C.cracks, hp:C.hp, max:C.max, hearts:C.hearts, locks:C.locks, per:C.per, lastEsc:C.lastEsc||null,
+    chart: C.kind==='chart' ? {idx:G.chartIdx, cells:C.cells.map(x=>({val:x.val, by:x.by, bad:x.bad, ans: (C.won!=null) ? x.ans : undefined})),
+      bank:C.bank.filter(x=>!x.used).map(x=>({id:x.id, v:x.v})), sel:C.sel, checks:C.checks, lastCheck:C.lastCheck||null} : null,
     lm:C.lm, options:C.options, wrong:C.wrong, guessedAt:C.guessedAt, guesser:C.guesser||null, streakBy:C.streakBy||null, streakN:C.streakN||0};
   if (C.kind==='escape' && C.q){
     const q = C.q; s.co.esc = {n:q.n, reader:q.reader, picker:q.picker,
@@ -1721,7 +1772,7 @@ function renderRoom(s){
     h('h2',null,'In the room'), h('div',{class:'players'}, ...tallyRow),
     h('p',{class:'muted',style:'font-size:13px;margin:6px 0 0'}, s.played ? (s.played+' game'+(s.played>1?'s':'')+' played · '+s.teamWins+' team win'+(s.teamWins===1?'':'s')+(s.history.length ? ' · Last: '+s.history[s.history.length-1].game+', '+s.history[s.history.length-1].text : '')) : 'Pick any game to start. Everyone in the room can choose.'),
     someoneElse ? h('div',{class:'feedback'}, s.players[s.chooser].name+' is choosing a game…') : null,
-    h('h2',null,'Team games'), h('div',{class:'grid2'}, ...['mystery','bridge','temple','boss','escape'].map(card)),
+    h('h2',null,'Team games'), h('div',{class:'grid2'}, ...['mystery','chart','bridge','temple','boss','escape'].map(card)),
     h('h2',null,'Head-to-head games'), h('div',{class:'grid2'}, ...['blast','race','steal','gp','duel','memory','tug','ttt'].map(card)),
     h('div',{class:'spacer'}),
     h('button',{class:'btn',style:'width:100%',onclick:back}, isHost ? 'Close room' : 'Leave room'));
@@ -1741,6 +1792,10 @@ function renderSetup(s){
     lenSel.replaceChildren(...opts); lenSel.value = [...lenSel.options].some(o=>o.value===prev) ? prev : (lenSel.options[0]||{}).value;
     info.textContent = n + ' cards in the chosen decks' + (G0.team ? '. Pick "Every card" to work through all of them.' : '.');
   };
+  let chartPick = Math.max(0, Math.min(CHARTS.length-1, +remembered.chart||0));
+  const chartList2 = h('div',{class:'decklist'}, ...CHARTS.map((c,i)=>{
+    const rb = h('input',{type:'radio',name:'chartpick'}); rb.checked = i===chartPick; rb.addEventListener('change', ()=>{ chartPick = i; });
+    return h('label',{class:'deckpick'}, rb, h('span',{class:'name'}, txt(c.name)), h('span',{class:'pill'}, c.ref)); }));
   const list = h('div',{class:'decklist'}, ...s.deckList.map(d=>{
     const cb = h('input',{type:'checkbox'}); cb.checked = picked.has(d.id);
     cb.addEventListener('change', ()=>{ if (cb.checked) picked.add(d.id); else picked.delete(d.id); fillLen(); });
@@ -1750,8 +1805,8 @@ function renderSetup(s){
   dirSel.value = remembered.dir==='dt' ? 'dt' : 'td';
   const timeSel = h('select');
   const fillTime = () => {
-    const n = lenSel.value==='all' ? total() : (+lenSel.value || 10); const sug = coSuggested(g, g==='escape' ? Math.ceil(n/5)*5 : n);
-    const prev = timeSel.value || String(remembered.time || (g==='boss' ? 'none' : 'auto'));
+    const n = lenSel.value==='all' ? total() : (+lenSel.value || 10); const sug = G0.chart ? 0 : coSuggested(g, g==='escape' ? Math.ceil(n/5)*5 : n);
+    const prev = timeSel.value || String(G0.chart ? 'none' : (remembered.time || (g==='boss' ? 'none' : 'auto')));
     const fmt = x => x >= 60 ? Math.floor(x/60)+' min'+(x%60 ? ' '+(x%60)+' s' : '') : x+' s';
     timeSel.replaceChildren(...[ sug ? h('option',{value:'auto'},'Suggested: '+fmt(sug)) : null, h('option',{value:'none'},'No time limit'),
       ...[2,3,5,10,15,20,30,45,60].map(m=>h('option',{value:String(m)}, m+' minutes')) ].filter(Boolean));
@@ -1764,11 +1819,16 @@ function renderSetup(s){
   screen(G0.name, cancel,
     h('p',{class:'muted',style:'margin-top:0'}, G0.desc + (G0.team ? '. Everyone works together.' : '.')),
     h('div',{class:'card'},
-      h('label',{style:'margin-top:0'},'Decks (pick one or more)'), list, info,
-      h('label',null,'Direction'), dirSel,
+      G0.chart ? h('label',{style:'margin-top:0'},'Chart') : h('label',{style:'margin-top:0'},'Decks (pick one or more)'), G0.chart ? chartList2 : list, G0.chart ? null : info,
+      G0.chart ? null : h('label',null,'Direction'), G0.chart ? null : dirSel,
       G0.len!==false ? h('label',null, G0.team ? 'How much to build' : 'Length') : null, G0.len!==false ? lenSel : null,
       G0.team ? h('label',null,'Time limit') : null, G0.team ? timeSel : null),
     h('button',{class:'btn gold',style:'width:100%',onclick:()=>{
+      if (G0.chart){
+        const cfg = {game:g, chart:chartPick, time:timeSel.value};
+        store.set('fa_room_cfg', {...remembered, chart:chartPick, time:cfg.time});
+        MP.setup = null; hostAction({type:'start', cfg}); return;
+      }
       if (!picked.size) return toast('Pick at least one deck');
       if (total() < 4) return toast('Pick decks with at least 4 cards in total');
       const cfg = {game:g, decks:[...picked], dir:dirSel.value, len: lenSel.value || '10', blast: blastOpts(), time: G0.team ? timeSel.value : 'auto'};
@@ -1887,6 +1947,50 @@ function charFor(s, id){
 }
 
 /* ---------- Team games (screens) ---------- */
+function renderChartCo(s, title, back){
+  const co = s.co, X = co.chart, ch = CHARTS[X.idx], me = s.you;
+  const others = s.order.filter(id=>id!==me && !s.players[id].left);
+  const blocked = others.length && co.streakBy===me && co.streakN >= 2 && s.phase!=='final';
+  const done = s.phase==='final';
+  const mySel = X.sel[me];
+  let k = 0;
+  const table = h('table',{class:'chart'},
+    h('tr',null, h('th',null,''), ...ch.cols.map(x=>h('th',null,txt(x)))),
+    ...ch.rows.map((r,ri)=>h('tr',null, h('th',null,txt(r)), ...ch.data[ri].map(ans=>{
+      if (ans===null || ans==='') return h('td',{class:'muted'},'');
+      const i = k++, cell = X.cells[i];
+      const selBy = Object.keys(X.sel).filter(id=>X.sel[id]===i && s.players[id] && !s.players[id].left);
+      let cls = 'cell g'; if (cell.bad) cls += ' no'; if (done) cls += cell.val===cell.ans ? ' ok' : ' no';
+      if (selBy.includes(me)) cls += ' sel';
+      const style = [];
+      const other = selBy.find(id=>id!==me); if (other) style.push(`box-shadow:inset 0 0 0 3px ${s.players[other].color}`);
+      if (cell.by && s.players[cell.by]) style.push(`border-bottom:3px solid ${s.players[cell.by].color}`);
+      const td = h('td',{class:cls, style:style.join(';')}, txt(done && cell.val!==cell.ans ? cell.ans : (cell.val||'')));
+      if (!done) td.addEventListener('click', ()=>{
+        if (cell.val!=null){ if (!blocked) hostAction({type:'chclear', cell:i}); }
+        else hostAction({type:'chsel', cell:i});
+      });
+      return td; }))));
+  const bank = h('div',{class:'tiles'+(blocked?' turn-wait':''),style:'grid-template-columns:repeat(auto-fill,minmax(80px,1fr));margin-top:10px'},
+    ...X.bank.map(t=>h('button',{class:'btn tile g',style:'min-height:48px;font-size:17px', disabled:blocked||done, onclick:()=>{
+      let cell = mySel; if (cell==null || X.cells[cell].val!=null) cell = X.cells.findIndex(x=>x.val==null);
+      if (cell>=0) hostAction({type:'chplace', cell, tile:t.id}); }}, t.v)));
+  const who = id => s.players[id] ? s.players[id].name : '';
+  const legend = h('div',{class:'row',style:'gap:14px;font-size:13px;margin:4px 0 8px'}, ...s.order.filter(id=>!s.players[id].left).map(id=>h('span',null, h('span',{class:'dot',style:'background:'+s.players[id].color}), txt(who(id)+(id===me?' (you)':'')))));
+  let note = null;
+  if (done) note = h('div',{class:'card center'}, h('div',{class:'big',style:'font-size:26px'}, co.won ? 'Chart complete!' : 'Here are the answers'),
+      h('div',{class:'muted'}, co.won ? (X.checks<=1 ? 'All correct on the first check.' : 'All correct after '+X.checks+' checks.') : 'Red boxes show the right form.'));
+  else if (blocked) note = h('p',{class:'center',style:'font-weight:600;color:var(--gold)'}, 'Your two turns are done. Now it’s '+others.map(who).join(' or ')+'’s turn.');
+  else if (X.lastCheck && X.cells.some(c=>c.bad)) note = h('div',{class:'feedback no'}, X.lastCheck.wrong+' box'+(X.lastCheck.wrong>1?'es are':' is')+' not right yet. Tap a red box to take it out and try again.');
+  else note = h('p',{class:'muted center',style:'margin:4px 0'}, others.length ? 'Tap an empty box, then a form. You can place up to two in a row, then it’s the other person’s turn. Tap a filled box to take it back.' : 'Tap an empty box, then a form. Tap a filled box to take it back.');
+  screen(title, back,
+    h('div',{class:'row',style:'justify-content:space-between'}, h('span',{class:'muted',style:'font-size:14px'}, txt(ch.name+' · '+co.prog+' of '+co.goal+' filled')), done ? null : teamTimer(co)),
+    legend, h('div',{class:'card',style:'overflow-x:auto;padding:10px'}, table), note, done ? null : bank,
+    done ? h('div',null, h('h2',null,'Boxes filled'), scoreboard(s), h('div',{class:'spacer'}), h('button',{class:'btn gold',style:'width:100%',onclick:()=>hostAction({type:'toroom'})},'Back to the room'))
+         : h('div',{class:'row',style:'justify-content:center;margin-top:12px'},
+             h('button',{class:'btn primary',onclick:()=>hostAction({type:'chcheck'})},'Check'),
+             h('button',{class:'btn',onclick:()=>{ if (confirm('Show the answers and end this chart?')) hostAction({type:'chgive'}); }},'Show answers')));
+}
 function drawLandmark(L, parent, override){
   if (!override){ parent.setAttribute('stroke','rgba(40,30,20,.28)'); parent.setAttribute('stroke-width','.4'); parent.setAttribute('stroke-linejoin','round'); }
   for (const spec of L.s.concat(L.x || [])){
@@ -2009,6 +2113,7 @@ function renderCo(s, title, back){
   if (co.kind==='bridge'){ scene = bridgeScene(co, s, fresh, prev); status = co.prog+' of '+co.goal+' planks'; below = coQuestion(s, '+1 plank'); }
   if (co.kind==='temple'){ scene = templeScene(co, fresh, s, prev); status = co.prog+' of '+co.goal+' stones'; below = coQuestion(s, '+1 stone'); }
   if (co.kind==='boss'){ scene = bossScene(co, fresh); status = 'Golem health '+co.hp+' / '+co.max; below = coQuestion(s, fresh && fresh.combo && fresh.ok ? 'Combo hit!' : 'Hit!'); }
+  if (co.kind==='chart'){ return renderChartCo(s, title, back); }
   if (co.kind==='mystery'){ scene = mysteryScene(co, fresh, s.phase==='final', s, prev); status = Math.round(100*co.prog/co.goal)+'% built'; below = h('div',null, mysteryGuess(co), co.prog >= co.goal ? h('p',{class:'center',style:'font-weight:700'},'Fully built! Now make your guess.') : coQuestion(s, '+1 piece')); }
   if (co.kind==='escape'){ scene = escapeScene(co); status = 'Lock '+Math.min(co.locks, Math.floor(co.prog/co.per)+1)+' of '+co.locks; below = escapePanel(s); }
   if (s.phase==='final'){
