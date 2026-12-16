@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Flashcard Arena</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://upload.wikimedia.org; connect-src 'self' https://en.wikipedia.org wss://0.peerjs.com https://0.peerjs.com wss://broker.emqx.io:8084 wss://broker.hivemq.com:8884 wss://test.mosquitto.org:8081 ws://localhost:8883; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://upload.wikimedia.org; connect-src 'self' https://en.wikipedia.org wss://0.peerjs.com https://0.peerjs.com wss://broker.emqx.io:8084 wss://broker.hivemq.com:8884 wss://test.mosquitto.org:8081 ws://localhost:8883; manifest-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="theme-color" content="#0f766e">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -47,9 +47,18 @@ h2{font-size:13px;font-weight:600;color:var(--muted);margin:20px 2px 6px}
 .mode small{font-weight:400;color:var(--muted);font-size:13px}
 .net-status{font-size:13px;font-weight:600;color:var(--ok);margin-top:6px}
 .net-status[data-st="offline"]{color:var(--bad)} .net-status[data-st="connecting"]{color:var(--muted)}
+.lm-photo{margin-bottom:12px}
+.lm-photo img{display:block;width:100%;max-height:56vh;object-fit:cover;border-radius:16px;background:var(--soft)}
+.lm-photo .co-scene{margin-bottom:0}
+.lm-credit{font-size:11px;color:var(--muted);margin-top:4px;text-align:right}
 .lm-reveal img{display:block;width:100%;max-height:52vh;object-fit:cover;border-radius:12px;background:var(--soft)}
 .card.q.wait{font-size:18px;color:var(--gold);font-weight:600}
-.turn-wait{opacity:.45;filter:grayscale(.4)}
+.turnbar{text-align:center;font-weight:700;font-size:14px;padding:6px 10px;border-radius:10px;margin-bottom:8px;background:var(--soft);color:var(--muted)}
+.turnbar.mine{background:var(--gold);color:#fff}
+.opt.wrong{text-decoration:line-through;opacity:.55}
+.turn-wait{opacity:.75;filter:grayscale(.25)}
+.opts.turn-wait{pointer-events:none;opacity:.8;filter:none}
+.opts.turn-wait .opt:not(.wrong){opacity:1;color:var(--ink);background:var(--soft)}
 .tiles.turn-wait{pointer-events:none}
 .decklist{display:flex;flex-direction:column;gap:2px;max-height:280px;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:4px 10px}
 .deckpick{display:flex;align-items:center;gap:10px;padding:9px 0;margin:0;color:var(--ink);font-size:15px;border-bottom:1px solid var(--line);cursor:pointer}
@@ -266,7 +275,7 @@ function screen(title, onBack, ...body){
 /* ---------- decks & progress ---------- */
 // Built-in decks carry a version. When it goes up, the old built-in decks are swapped for the new ones; imported decks are kept.
 const BUILTIN_VERSION = 5;
-const APP_VERSION = '11';
+const APP_VERSION = '12';
 const OLD_BUILTIN_NAMES = ['Greek: Alphabet','Greek: εἰμί','Greek: Secondary Endings (Aorist)','Greek: Square of Stops','Greek: Noun & Article Endings','Greek: Personal Pronouns'];
 const makeBuiltins = () => BUILTIN_DECKS.map(d => ({id:uid(), name:d.name, builtin:true, cards:d.cards.map(c=>({t:c[0], d:c[1]}))}));
 let decks = store.get('fa_decks', null);
@@ -282,6 +291,35 @@ function saveProgress(){ store.set('fa_progress', progress); }
 let settings = Object.assign({dir:'td', name:'', move:'fall', speed:'normal', speedup:true, lives:3, theme:'auto'}, store.get('fa_settings', {}));
 function applyTheme(){ if (settings.theme==='auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', settings.theme); }
 applyTheme();
+/* ---------- Install as an app (everything is made here, so it stays one file) ---------- */
+let installPrompt = null;
+function appIcon(size){
+  const c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d');
+  const g = x.createLinearGradient(0,0,size,size); g.addColorStop(0,'#14857a'); g.addColorStop(1,'#0b5a52');
+  x.fillStyle = g; x.fillRect(0,0,size,size);
+  x.fillStyle = 'rgba(255,255,255,.18)'; x.beginPath(); x.roundRect(size*.2,size*.24,size*.5,size*.56,size*.06); x.fill();
+  x.fillStyle = '#fff'; x.beginPath(); x.roundRect(size*.3,size*.18,size*.5,size*.56,size*.06); x.fill();
+  x.fillStyle = '#0f766e'; x.font = `700 ${Math.round(size*.36)}px Georgia, 'Times New Roman', serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillText('Ω', size*.55, size*.47);
+  return c.toDataURL('image/png');
+}
+function setupInstall(){
+  try{
+    const start = location.origin + location.pathname;
+    const icon192 = appIcon(192), icon512 = appIcon(512);
+    const manifest = {name:'Flashcard Arena', short_name:'Flashcards', start_url:start, scope:start, display:'standalone', background_color:'#ffffff', theme_color:'#0f766e',
+      icons:[{src:icon192, sizes:'192x192', type:'image/png'}, {src:icon512, sizes:'512x512', type:'image/png', purpose:'any maskable'}]};
+    const link = document.createElement('link'); link.rel = 'manifest';
+    link.href = 'data:application/manifest+json;base64,' + btoa(unescape(encodeURIComponent(JSON.stringify(manifest))));
+    document.head.append(link);
+    const apple = document.createElement('link'); apple.rel = 'apple-touch-icon'; apple.href = appIcon(180); document.head.append(apple);
+    const fav = document.createElement('link'); fav.rel = 'icon'; fav.href = icon192; document.head.append(fav);
+  }catch(e){}
+}
+setupInstall();
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; });
+window.addEventListener('appinstalled', () => { installPrompt = null; toast('Installed! Open Flashcard Arena from your home screen or apps.'); });
+const isInstalled = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const SPEEDS = {slow:45, normal:70, fast:105};
 function blastOpts(){ return {move: settings.move==='bounce'?'bounce':'fall', speed: settings.speed in SPEEDS ? settings.speed : 'normal', speedup: !!settings.speedup}; }
 function saveSettings(){ store.set('fa_settings', settings); }
@@ -345,6 +383,12 @@ function settingsView(back){
       ? h('div',{class:'setrow'}, h('div',null, h('div',{class:'name'},'Full screen'), h('small',{class:'muted'},'Hides the browser bars. You can also use the Full screen button at the top of any screen. Press Esc or swipe to leave.')),
           h('button',{class:'btn fs-set',onclick:toggleFull}, isFull() ? 'Exit full screen' : 'Go full screen'))
       : h('p',{class:'muted',style:'margin:0'},'This browser can\'t go full screen from a page (iPhones and iPads can\'t). Instead, open the app in Safari, tap Share → Add to Home Screen, then open it from the new icon: it runs without the browser bars.')),
+    h('h2',null,'Install as an app'),
+    h('div',{class:'card'}, isInstalled() ? h('p',{style:'margin:0'},'You’re using the installed app.') :
+      h('div',{class:'setrow'}, h('div',null, h('div',{class:'name'},'Put Flashcard Arena on your home screen'),
+          h('small',{class:'muted'}, /iPhone|iPad|iPod/.test(navigator.userAgent) ? 'On iPhone or iPad: tap the Share button in Safari, then “Add to Home Screen”.'
+            : installPrompt ? 'It opens in its own window, with no browser bars.' : 'In Chrome or Edge: open the browser menu (⋮) and choose “Install app” or “Add to Home screen”.')),
+        installPrompt ? h('button',{class:'btn primary',onclick:async()=>{ try{ installPrompt.prompt(); await installPrompt.userChoice; }catch(e){} installPrompt = null; settingsView(settingsView.back); }},'Install') : null)),
     h('h2',null,'Appearance'),
     h('div',{class:'card'}, row('Theme', null, segPick('theme', [['auto','Auto'],['light','Light'],['dark','Dark']], applyTheme))));
 }
@@ -1064,7 +1108,7 @@ function hostHandle(id, m){
       if (G.phase!=='lobby'){ G.players[id] = {name:String(m.name||'Player').slice(0,16), score:0, color:COLORS[G.order.length%COLORS.length]}; G.order.push(id); }
       else { G.players[id] = {name:String(m.name||'Player').slice(0,16), score:0, color:COLORS[G.order.length%COLORS.length]}; G.order.push(id); }
     } else G.players[id].left = false;
-    if (G.phase==='co' && G.co && G.co.kind!=='escape' && G.tq && !G.tq[id]){ newTugQ(id); if (G.co.side && G.co.side[id]==null) G.co.side[id] = G.order.indexOf(id)%2; }
+    if (G.phase==='co' && G.co && G.co.side && G.co.side[id]==null) G.co.side[id] = G.order.indexOf(id)%2;
     if (G.phase==='gp' && G.gp && G.gp.dist[id]==null){ G.gp.dist[id] = 0; G.gp.spins[id] = 0; newTugQ(id); }
     if (G.phase==='tug' && G.team && G.team[id]==null){
       const act = G.order.filter(x=>!G.players[x].left && G.team[x]!=null);
@@ -1642,7 +1686,7 @@ function coStart(G, active){
     else if (+G.timeSetting > 0){ G.co.endAt = now + G.timeSetting*60000; G.co.total = G.timeSetting*60000; }
   }
   if (G.game==='escape'){ G.co.locks = 5; G.co.per = Math.max(1, Math.ceil(goal/5)); G.co.goal = G.co.per*5; G.co.turn = 0; G.co.n = 0; escNext(G); }
-  else if (G.game!=='chart'){ G.tq = {}; active.forEach(newTugQ); }
+  else if (G.game!=='chart'){ G.co.turnIdx = 0; G.co.run = 0; coNextCard(G); }
   G.phase = 'co';
   clearInterval(G.coTimer);
   if (G.co.endAt) G.coTimer = setInterval(()=>{ if (G.co && G.co.won==null && Date.now() >= G.co.endAt){ coFinish(G, false); } }, 500);
@@ -1659,7 +1703,7 @@ function chartAction(id, m){
   const G = MP.G, C = G.co; if (!C || C.kind!=='chart' || C.won!=null || G.phase!=='co') return;
   const n = C.cells.length, cell = Number.isInteger(m.cell) && m.cell>=0 && m.cell<n ? C.cells[m.cell] : null;
   const activeN = G.order.filter(x=>!G.players[x].left).length;
-  const blocked = activeN >= 2 && C.streakBy===id && C.streakN >= 2;
+  const blocked = activeN >= 2 && C.streakBy===id && C.streakN >= 1;
   const turn = () => { if (C.streakBy===id) C.streakN++; else { C.streakBy = id; C.streakN = 1; } };
   if (m.type==='chsel'){ if (cell && cell.val==null){ C.sel[id] = m.cell; broadcast(); } return; }
   if (m.type==='chplace'){
@@ -1687,6 +1731,10 @@ function chartCheck(G){
   if (!wrong) return coFinish(G, true);
   C.lastCheck = {wrong, seq:++C.seq}; broadcast();
 }
+// Team games share one card. Players take turns, one answer each; a wrong answer passes the same card to the next player.
+function coTurnId(G){ const act = G.order.filter(x=>!G.players[x].left); return act.length ? act[G.co.turnIdx % act.length] : 'host'; }
+function coNextCard(G){ const it = drawCard(G); const C = G.co; C.qn = (C.qn||0) + 1;
+  C.q = {n:C.qn, q:it.q, a:it.a, deck:it.deck, options:makeOptions(G.items, it), wrong:[]}; }
 function coFinish(G, won){ const C = G.co; if (!C || C.won!=null) return; C.won = won; clearInterval(G.coTimer); G.phase = 'final'; broadcast(); }
 function coAction(id, m){
   const G = MP.G, C = G.co; if (!C || C.won!=null || G.phase!=='co') return;
@@ -1706,11 +1754,8 @@ function coAction(id, m){
   }
   if (m.type!=='co') return;
   if (C.kind==='mystery' && C.prog >= C.goal) return;
-  const t = G.tq && G.tq[id]; if (!t || m.n!==t.n) return;
-  // take turns: nobody answers more than twice in a row while someone else is playing
-  const activeN = G.order.filter(x=>!G.players[x].left).length;
-  if (activeN >= 2 && C.streakBy===id && C.streakN >= 2) return;
-  if (C.streakBy===id) C.streakN++; else { C.streakBy = id; C.streakN = 1; }
+  const t = C.q; if (!t || m.n!==t.n || t.wrong.includes(String(m.choice))) return;
+  if (coTurnId(G)!==id) return; // not your turn
   const ok = String(m.choice)===t.a;
   const ev = {ok, by:id, seq:C.seq};
   if (ok){
@@ -1718,8 +1763,8 @@ function coAction(id, m){
     if (C.kind==='bridge'){ const sd = C.side[id]!=null ? C.side[id] : 0; C.planks[sd]++; C.prog = C.planks[0]+C.planks[1]; }
     if (C.kind==='temple' || C.kind==='mystery'){ C.prog++; }
     if (C.kind==='boss'){
-      let dmg = 10; const partner = Object.keys(C.last).find(o => o!==id && C.last[o].ok && now - C.last[o].t < 3000);
-      if (partner){ dmg += 10; ev.combo = true; }
+      let dmg = 10; C.run = (C.run||0) + 1;
+      if (C.run >= 2){ dmg += 10; ev.combo = true; } // team combo: right answers in a row
       C.hp = Math.max(0, C.hp - dmg); ev.dmg = dmg; C.prog = C.max - C.hp;
     }
   } else {
@@ -1727,10 +1772,13 @@ function coAction(id, m){
     if (C.kind==='temple'){ if (C.prog > 0){ C.prog--; ev.lost = true; } C.cracks++; }
     if (C.kind==='mystery'){ if (C.prog > 0){ C.prog--; ev.lost = true; } }
     if (C.kind==='boss'){ C.hearts = Math.max(0, C.hearts-1); }
-    G.cardQ.unshift({q:t.q, a:t.a, deck:t.deck});
+    C.run = 0;
   }
   C.last[id] = {ok, t:now}; C.ev = ev;
-  newTugQ(id); G.tq[id].last = {ok, a:t.a};
+  C.lastQ = {ok, by:id, a:t.a, choice:String(m.choice), seq:C.seq};
+  C.turnIdx++;
+  if (ok) coNextCard(G); else t.wrong.push(String(m.choice));
+  if (!ok && t.wrong.length >= t.options.length - 1){ coNextCard(G); } // only the answer left: move on
   if ((C.kind==='bridge' || C.kind==='temple') && C.prog >= C.goal) return coFinish(G, true);
   if (C.kind==='boss' && C.hp <= 0) return coFinish(G, true);
   if (C.kind==='boss' && C.hearts <= 0) return coFinish(G, false);
@@ -1746,7 +1794,7 @@ function coPublic(G, forId, s){
   if (C.kind==='escape' && C.q){
     const q = C.q; s.co.esc = {n:q.n, reader:q.reader, picker:q.picker,
       prompt: (forId===q.reader || q.reader===q.picker) ? q.q : null, options: forId===q.picker ? q.options : null};
-  } else { const t = G.tq && G.tq[forId]; if (t) s.myQ = {n:t.n, prompt:t.q, options:t.options, last:t.last||null}; }
+  } else if (C.q && C.kind!=='chart'){ s.co.q = {n:C.q.n, prompt:C.q.q, options:C.q.options, wrong:C.q.wrong, turn:coTurnId(G)}; s.co.lastQ = C.lastQ||null; }
 }
 
 /* ---------- Room screen ---------- */
@@ -1950,7 +1998,7 @@ function charFor(s, id){
 function renderChartCo(s, title, back){
   const co = s.co, X = co.chart, ch = CHARTS[X.idx], me = s.you;
   const others = s.order.filter(id=>id!==me && !s.players[id].left);
-  const blocked = others.length && co.streakBy===me && co.streakN >= 2 && s.phase!=='final';
+  const blocked = others.length && co.streakBy===me && co.streakN >= 1 && s.phase!=='final';
   const done = s.phase==='final';
   const mySel = X.sel[me];
   let k = 0;
@@ -1980,9 +2028,9 @@ function renderChartCo(s, title, back){
   let note = null;
   if (done) note = h('div',{class:'card center'}, h('div',{class:'big',style:'font-size:26px'}, co.won ? 'Chart complete!' : 'Here are the answers'),
       h('div',{class:'muted'}, co.won ? (X.checks<=1 ? 'All correct on the first check.' : 'All correct after '+X.checks+' checks.') : 'Red boxes show the right form.'));
-  else if (blocked) note = h('p',{class:'center',style:'font-weight:600;color:var(--gold)'}, 'Your two turns are done. Now it’s '+others.map(who).join(' or ')+'’s turn.');
+  else if (blocked) note = h('p',{class:'center',style:'font-weight:600;color:var(--gold)'}, 'Now it’s '+others.map(who).join(' or ')+'’s turn. Help them out!');
   else if (X.lastCheck && X.cells.some(c=>c.bad)) note = h('div',{class:'feedback no'}, X.lastCheck.wrong+' box'+(X.lastCheck.wrong>1?'es are':' is')+' not right yet. Tap a red box to take it out and try again.');
-  else note = h('p',{class:'muted center',style:'margin:4px 0'}, others.length ? 'Tap an empty box, then a form. You can place up to two in a row, then it’s the other person’s turn. Tap a filled box to take it back.' : 'Tap an empty box, then a form. Tap a filled box to take it back.');
+  else note = h('p',{class:'muted center',style:'margin:4px 0'}, others.length ? 'Tap an empty box, then a form. You take turns, one form each. Tap a filled box to take it back.' : 'Tap an empty box, then a form. Tap a filled box to take it back.');
   screen(title, back,
     h('div',{class:'row',style:'justify-content:space-between'}, h('span',{class:'muted',style:'font-size:14px'}, txt(ch.name+' · '+co.prog+' of '+co.goal+' filled')), done ? null : teamTimer(co)),
     legend, h('div',{class:'card',style:'overflow-x:auto;padding:10px'}, table), note, done ? null : bank,
@@ -2047,31 +2095,59 @@ function mysteryScene(co, fresh, done, s, prev){
 }
 // After the guess: a real photo and a short history from Wikipedia (loaded live; shown as plain text).
 const wikiCache = {};
+// After the guess: a real photo of the place, preferring public-domain or CC0 photos from Wikimedia Commons,
+// plus a short history from Wikipedia. Everything from the web is shown as text or as an image only.
+const photoCache = {};
+const plainText = html => { try{ return (new DOMParser().parseFromString(String(html||''), 'text/html').body.textContent || '').trim(); }catch(e){ return ''; } };
+function landmarkData(L){
+  const title = LANDMARK_WIKI[L.n]; if (!title) return Promise.resolve(null);
+  if (photoCache[title]) return photoCache[title];
+  const api = 'https://en.wikipedia.org/w/api.php?format=json&formatversion=2&origin=*&action=query';
+  const summary = fetch('https://en.wikipedia.org/api/rest_v1/page/summary/'+encodeURIComponent(title), {headers:{accept:'application/json'}}).then(r=>r.ok?r.json():null).catch(()=>null);
+  const images = fetch(api+'&generator=images&gimlimit=60&prop=imageinfo&iiprop=url|mime|extmetadata&iiurlwidth=1000&titles='+encodeURIComponent(title)).then(r=>r.ok?r.json():null).catch(()=>null);
+  photoCache[title] = Promise.all([summary, images]).then(([sum, imgs])=>{
+    const lead = sum && sum.originalimage && sum.originalimage.source ? decodeURIComponent(sum.originalimage.source.split('/').pop()).replace(/_/g,' ') : '';
+    const pages = (imgs && imgs.query && Array.isArray(imgs.query.pages)) ? imgs.query.pages : [];
+    const cands = pages.map(p=>{
+      const ii = p.imageinfo && p.imageinfo[0]; if (!ii) return null;
+      const meta = ii.extmetadata || {}; const lic = String((meta.LicenseShortName||{}).value||''), code = String((meta.License||{}).value||'').toLowerCase();
+      const pd = /public domain|^cc0|^pd/i.test(lic) || code==='pd' || code==='cc0' || code.startsWith('pd');
+      const free = pd || /^cc[- ]by|^cc-by/i.test(lic) || code.startsWith('cc-by');
+      const name = String(p.title||'').replace(/^File:/,'');
+      const photo = ii.mime==='image/jpeg' && !/map|logo|flag|plan|diagram|icon|locator|seal|coat of arms|drawing|sketch/i.test(name);
+      const src = ii.thumburl || ii.url;
+      if (!photo || !free || !/^https:\/\/upload\.wikimedia\.org\//.test(src||'')) return null;
+      return {src, pd, lic: pd ? 'Public domain' : lic, artist: plainText((meta.Artist||{}).value).slice(0,80),
+        page: typeof ii.descriptionurl==='string' && ii.descriptionurl.startsWith('https://') ? ii.descriptionurl : 'https://commons.wikimedia.org/wiki/File:'+encodeURIComponent(name.replace(/ /g,'_')),
+        lead: name===lead, w: ii.thumbwidth||ii.width||0, h: ii.thumbheight||ii.height||0};
+    }).filter(Boolean);
+    const landscape = c => c.w >= c.h*0.9;
+    const pick = cands.find(c=>c.pd && c.lead) || cands.find(c=>c.pd && landscape(c)) || cands.find(c=>c.pd) || cands.find(c=>c.lead) || cands[0] || null;
+    return {sum, photo: pick};
+  });
+  return photoCache[title];
+}
+function landmarkPhoto(L, sketch){
+  const box = h('div',{class:'lm-photo'}); box.append(sketch);
+  landmarkData(L).then(d=>{
+    const p = d && d.photo; if (!p) return;
+    const im = h('img',{src:p.src, alt:'Photo of '+L.n, referrerpolicy:'no-referrer'});
+    im.addEventListener('load', ()=>{ box.replaceChildren(im, h('div',{class:'lm-credit'}, 'Photo: '+(p.artist ? p.artist+' · ' : '')+p.lic+' · Wikimedia Commons')); });
+  });
+  return box;
+}
 function landmarkReveal(L){
-  const box = h('div',{class:'card lm-reveal'}, h('p',{class:'muted',style:'margin:0'},'Loading a photo of '+L.n+'…'));
-  const title = LANDMARK_WIKI[L.n]; if (!title) { box.replaceChildren(); return box; }
-  const show = d => {
-    if (!d){ box.replaceChildren(h('p',{class:'muted',style:'margin:0'},'Couldn’t load the photo right now (no internet connection?).')); return; }
-    const kids = [];
-    let img = d.thumbnail && d.thumbnail.source || '';
-    if (/^https:\/\/upload\.wikimedia\.org\//.test(img)){
-      img = img.replace(/\/(\d+)px-/, '/640px-');
-      const im = h('img',{src:img, alt:L.n, loading:'lazy', referrerpolicy:'no-referrer'});
-      im.addEventListener('error', ()=>{ if (im.src !== d.thumbnail.source) im.src = d.thumbnail.source; else im.remove(); });
-      kids.push(im);
-    }
-    kids.push(h('h3',{style:'margin:10px 0 4px'}, L.n), h('div',{class:'muted',style:'font-size:13px;margin-bottom:6px'}, L.w));
-    let text = String(d.extract||''); if (text.length > 700){ text = text.slice(0, 700); text = text.slice(0, text.lastIndexOf('. ')+1) || text+'…'; }
-    kids.push(h('p',{style:'margin:0 0 8px;line-height:1.5'}, text));
-    const page = d.content_urls && d.content_urls.desktop && d.content_urls.desktop.page;
-    if (typeof page==='string' && page.startsWith('https://en.wikipedia.org/')) kids.push(h('a',{href:page, target:'_blank', rel:'noopener noreferrer', style:'font-size:13px;color:var(--gold)'},'Read more on Wikipedia ›'));
-    kids.push(h('div',{class:'muted',style:'font-size:11px;margin-top:6px'},'Photo and text: Wikipedia / Wikimedia Commons'));
-    box.replaceChildren(...kids);
-  };
-  if (title in wikiCache){ show(wikiCache[title]); return box; }
-  fetch('https://en.wikipedia.org/api/rest_v1/page/summary/'+encodeURIComponent(title), {headers:{accept:'application/json'}})
-    .then(r => r.ok ? r.json() : null).then(d => { wikiCache[title] = d && typeof d==='object' ? d : null; show(wikiCache[title]); })
-    .catch(()=> show(null));
+  const box = h('div',{class:'card lm-reveal'}, h('h3',{style:'margin:0 0 4px'}, L.n), h('div',{class:'muted',style:'font-size:13px'}, L.w));
+  landmarkData(L).then(d=>{
+    const sum = d && d.sum;
+    if (!sum){ box.append(h('p',{class:'muted',style:'margin:8px 0 0;font-size:13px'},'Couldn’t load the photo and history right now (no internet connection?).')); return; }
+    let text = String(sum.extract||''); if (text.length > 700){ text = text.slice(0, 700); text = text.slice(0, text.lastIndexOf('. ')+1) || text+'…'; }
+    box.append(h('p',{style:'margin:8px 0;line-height:1.5'}, text));
+    const page = sum.content_urls && sum.content_urls.desktop && sum.content_urls.desktop.page;
+    if (typeof page==='string' && page.startsWith('https://en.wikipedia.org/')) box.append(h('a',{href:page, target:'_blank', rel:'noopener noreferrer', style:'font-size:13px;color:var(--gold)'},'Read more on Wikipedia ›'));
+    const p = d.photo;
+    if (p) box.append(h('div',{class:'muted',style:'font-size:11px;margin-top:6px'}, 'Photo: ', h('a',{href:p.page, target:'_blank', rel:'noopener noreferrer', style:'color:inherit'}, (p.artist||'Wikimedia Commons')+', '+p.lic), '. History text: Wikipedia (CC BY-SA).'));
+  }).catch(()=>{});
   return box;
 }
 function mysteryGuess(co){
@@ -2090,20 +2166,22 @@ function teamTimer(co){
   upd(); MP.tick = setInterval(upd, 250); return el;
 }
 function coQuestion(s, kindWord){
-  const q = s.myQ; if (!q) return null;
+  const q = s.co.q; if (!q) return null;
+  const name = id => s.players[id] ? s.players[id].name : '';
   const others = s.order.filter(id=>id!==s.you && !s.players[id].left);
-  if (others.length && s.co.streakBy===s.you && s.co.streakN >= 2){
-    const names = others.map(id=>s.players[id].name).join(' or ');
-    return h('div',null, h('div',{class:'card q wait',style:'min-height:76px;padding:12px 10px'}, 'Nice! Now it’s '+names+'’s turn.'),
-      h('p',{class:'center muted'}, 'You can answer up to two in a row. Your next question comes after '+names+' answers one.'),
-      q.last ? h('div',{class:'feedback '+(q.last.ok?'ok':'no')}, q.last.ok ? 'Correct! '+kindWord : 'Not quite: '+q.last.a) : null);
+  const myTurn = !others.length || q.turn===s.you;
+  const L = s.co.lastQ;
+  const opts = q.options.map(o=>{ const bad = q.wrong.includes(o);
+    return h('button',{class:'btn opt'+(bad?' wrong':''), disabled: bad || !myTurn, onclick:e=>{ if (!myTurn) return; e.currentTarget.parentNode.querySelectorAll('button').forEach(b=>b.disabled=true); hostAction({type:'co', n:q.n, choice:o}); }}, txt(o)); });
+  let fb = null;
+  if (L){
+    const who = L.by===s.you ? 'You' : name(L.by);
+    fb = L.ok ? h('div',{class:'feedback ok'}, who+' got it! '+kindWord)
+              : h('div',{class:'feedback no'}, (who==='You' ? 'Not that one.' : who+' picked “'+L.choice+'”, not that one.') + (others.length && q.wrong.length ? ' Now '+(q.turn===s.you?'you try':name(q.turn)+' tries')+' the same card.' : ' Try again.'));
   }
-  if (q.last && !q.last.ok && MP.coSeen!==q.n){ MP.coSeen = q.n; MP.coLock = Date.now()+1200; }
-  const locked = (MP.coLock||0) > Date.now();
-  const opts = q.options.map(o=>h('button',{class:'btn opt', disabled:locked, onclick:e=>{ if ((MP.coLock||0)>Date.now()) return; e.currentTarget.parentNode.querySelectorAll('button').forEach(b=>b.disabled=true); hostAction({type:'co', n:q.n, choice:o}); }}, txt(o)));
-  if (locked) setTimeout(()=>opts.forEach(b=>b.disabled=false), MP.coLock-Date.now());
-  return h('div',null, h('div',{class:'card q',style:'min-height:76px;padding:12px 10px'}, txt(q.prompt)), h('div',{class:'opts'}, ...opts),
-    q.last ? h('div',{class:'feedback '+(q.last.ok?'ok':'no')}, q.last.ok ? 'Correct! '+kindWord : 'Not quite: '+q.last.a) : null);
+  const banner = others.length ? h('div',{class:'turnbar'+(myTurn?' mine':'')}, myTurn ? 'Your turn' : name(q.turn)+'’s turn. Help them out!') : null;
+  return h('div',null, banner, h('div',{class:'card q',style:'min-height:76px;padding:12px 10px'}, txt(q.prompt)),
+    h('div',{class:'opts'+(myTurn?'':' turn-wait')}, ...opts), fb);
 }
 const svgEl = (tag, attrs, ...kids) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in attrs) e.setAttribute(k, attrs[k]); kids.forEach(c=>e.append(c)); return e; };
 function renderCo(s, title, back){
@@ -2114,7 +2192,7 @@ function renderCo(s, title, back){
   if (co.kind==='temple'){ scene = templeScene(co, fresh, s, prev); status = co.prog+' of '+co.goal+' stones'; below = coQuestion(s, '+1 stone'); }
   if (co.kind==='boss'){ scene = bossScene(co, fresh); status = 'Golem health '+co.hp+' / '+co.max; below = coQuestion(s, fresh && fresh.combo && fresh.ok ? 'Combo hit!' : 'Hit!'); }
   if (co.kind==='chart'){ return renderChartCo(s, title, back); }
-  if (co.kind==='mystery'){ scene = mysteryScene(co, fresh, s.phase==='final', s, prev); status = Math.round(100*co.prog/co.goal)+'% built'; below = h('div',null, mysteryGuess(co), co.prog >= co.goal ? h('p',{class:'center',style:'font-weight:700'},'Fully built! Now make your guess.') : coQuestion(s, '+1 piece')); }
+  if (co.kind==='mystery'){ scene = mysteryScene(co, fresh, s.phase==='final', s, prev); if (s.phase==='final') scene = landmarkPhoto(LANDMARKS[co.lm], scene); status = Math.round(100*co.prog/co.goal)+'% built'; below = h('div',null, mysteryGuess(co), co.prog >= co.goal ? h('p',{class:'center',style:'font-weight:700'},'Fully built! Now make your guess.') : coQuestion(s, '+1 piece')); }
   if (co.kind==='escape'){ scene = escapeScene(co); status = 'Lock '+Math.min(co.locks, Math.floor(co.prog/co.per)+1)+' of '+co.locks; below = escapePanel(s); }
   if (s.phase==='final'){
     const L = co.kind==='mystery' ? LANDMARKS[co.lm] : null;
